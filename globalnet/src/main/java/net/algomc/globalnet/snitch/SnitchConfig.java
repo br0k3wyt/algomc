@@ -11,7 +11,7 @@ public final class SnitchConfig {
     public int plugRadius = 8;
     /** Entries kept per snitch. */
     public int logLimit = 200;
-    /** Members of the snitch's group aren't logged. Plugs always ignore their group's members. */
+    /** Members of the snitch's group go to the separate safe log (/snitch safelog) and send no alerts. Plugs ignore their own group. */
     public boolean snitchIgnoresMembers = true;
     public int logPageSize = 10;
 }

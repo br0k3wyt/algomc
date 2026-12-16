@@ -9,6 +9,8 @@ public final class Shop {
     public int signX, signY, signZ;
     public UUID owner;
     public String ownerName;
+    /** When set, the shop shows this group's name (in its colour) instead of the owner's. */
+    public Integer groupId;
     /** true: the shop sells items for diamonds. false: it buys items for diamonds. */
     public boolean selling;
     public String itemJson;

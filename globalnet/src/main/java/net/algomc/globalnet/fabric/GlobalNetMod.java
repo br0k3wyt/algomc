@@ -147,9 +147,10 @@ public final class GlobalNetMod implements ModInitializer {
     static Component format(Channel channel, Group group, String name, String text) {
         MutableComponent c = Component.empty();
         switch (channel) {
-            case GLOBAL -> c.append(Component.literal("[G] ").withStyle(ChatFormatting.AQUA));
+            case GLOBAL -> c.append(Component.literal("[G] ").withStyle(ChatFormatting.WHITE));
+            case LOCAL -> c.append(Component.literal("[L] ").withStyle(ChatFormatting.YELLOW));
             case ADMIN -> c.append(Component.literal("[Admin] ").withStyle(ChatFormatting.RED));
-            case GROUP -> c.append(Component.literal("[" + (group == null ? "?" : group.name) + "] ").withStyle(ChatFormatting.GREEN));
+            case GROUP -> c.append(Component.literal("[" + (group == null ? "?" : group.name) + "] ").withStyle(net.algomc.order.fabric.Order.color(group) != null ? net.algomc.order.fabric.Order.color(group) : ChatFormatting.GREEN));
             case NOTICES -> c.append(Component.literal("[Notice] ").withStyle(ChatFormatting.GOLD));
             default -> { }
         }

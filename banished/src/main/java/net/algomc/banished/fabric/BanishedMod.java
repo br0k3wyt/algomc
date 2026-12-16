@@ -249,6 +249,27 @@ public final class BanishedMod implements ModInitializer {
         AlgoCore.LOG.info("{} banished {}", p.killerName, name);
     }
 
+    /** Admin testing: banish yourself, as if killed by yourself, and keep your own pearl. */
+    public static void banishSelf(ServerPlayer p) {
+        long now = System.currentTimeMillis();
+        bankEssence(p.getUUID(), now, false);
+        Prisoner pr = new Prisoner();
+        pr.player = p.getUUID();
+        pr.name = p.getGameProfile().name();
+        pr.pearlId = UUID.randomUUID();
+        pr.killer = p.getUUID();
+        pr.killerName = pr.name + " (self, test)";
+        pr.banishedAt = now;
+        pr.essence = PearlClock.startEssence(cfg().clock());
+        data.prisoners.put(p.getUUID(), pr);
+        sendToPrison(p, pr);
+        ItemStack pearl = BanishedItems.makePearl(pr, cfg().clock());
+        if (!p.getInventory().add(pearl)) p.spawnAtLocation(p.level(), pearl);
+        holderSeen(pr, p);
+        save();
+        AlgoCore.LOG.info("{} banished themselves for testing", pr.name);
+    }
+
     /** Puts a prisoner in the Nether: on their first arrival with an empty inventory. */
     public static void sendToPrison(ServerPlayer p, Prisoner pr) {
         MinecraftServer server = p.level().getServer();

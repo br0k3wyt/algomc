@@ -74,8 +74,8 @@ public final class PearlMenus {
                 }
             });
         }
-        gui.setSlot(12, new GuiElementBuilder(Items.AIR));
-        gui.setSlot(14, new GuiElementBuilder(Items.AIR));
+        gui.setSlot(12, new GuiElementBuilder(Items.STAINED_GLASS_PANE.purple()).hideTooltip());
+        gui.setSlot(14, new GuiElementBuilder(Items.STAINED_GLASS_PANE.purple()).hideTooltip());
         gui.setSlot(BUTTON, new GuiElementBuilder(Items.EXPERIENCE_BOTTLE).setName(Component.literal("Feed the pearl").withStyle(ChatFormatting.GREEN))
             .setLore(List.of(BanishedItems.gray("Put the pearl in the middle and"), BanishedItems.gray("1 to 4 essence beside it.")))
             .setCallback(() -> feed(p, box)));

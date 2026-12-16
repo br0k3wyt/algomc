@@ -53,7 +53,7 @@ public final class OrderMenus {
             Group g = groups.get(page * per + i);
             Rank r = m().effectiveRank(g, p.getUUID());
             GuiElementBuilder b = (g.personal ? new GuiElementBuilder(Items.PLAYER_HEAD) : bannerOf(g))
-                .setName(Component.literal(g.name).withStyle(ChatFormatting.YELLOW))
+                .setName(Component.literal(g.name).withStyle(net.algomc.order.fabric.Order.color(g) != null ? net.algomc.order.fabric.Order.color(g) : ChatFormatting.YELLOW))
                 .hideDefaultTooltip()
                 .addLoreLine(lore("Your rank: " + r.display() + (g.members.containsKey(p.getUUID()) ? "" : " (through parent group)")))
                 .addLoreLine(lore("Members: " + g.members.size()));
@@ -97,7 +97,7 @@ public final class OrderMenus {
             if (slot >= 18) break;
             Rank r = g.invites.get(p.getUUID());
             gui.setSlot(slot++, bannerOf(g)
-                .setName(Component.literal(g.name).withStyle(ChatFormatting.YELLOW))
+                .setName(Component.literal(g.name).withStyle(net.algomc.order.fabric.Order.color(g) != null ? net.algomc.order.fabric.Order.color(g) : ChatFormatting.YELLOW))
                 .hideDefaultTooltip()
                 .addLoreLine(lore("Invited as " + r.display()))
                 .addLoreLine(lore("Left-click: accept"))
@@ -122,7 +122,7 @@ public final class OrderMenus {
         if (r == null) { openMain(p); return; }
         SimpleGui gui = MenuUtil.chest(p, 6, g.name);
         GuiElementBuilder info = (g.personal ? new GuiElementBuilder(Items.PLAYER_HEAD) : bannerOf(g))
-            .setName(Component.literal(g.name).withStyle(ChatFormatting.YELLOW)).hideDefaultTooltip()
+            .setName(Component.literal(g.name).withStyle(net.algomc.order.fabric.Order.color(g) != null ? net.algomc.order.fabric.Order.color(g) : ChatFormatting.YELLOW)).hideDefaultTooltip()
             .addLoreLine(lore("Your rank: " + r.display()))
             .addLoreLine(lore("Owner: " + (g.owner() == null ? "none" : m().nameOf(g.owner()))))
             .addLoreLine(lore("Members: " + g.members.size()));

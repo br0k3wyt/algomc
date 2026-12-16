@@ -16,6 +16,8 @@ public final class Snitch {
     public String name;
     public long createdAt;
     public List<Entry> log = new ArrayList<>();
+    /** Actions by the owning group's own members, kept apart so they don't drown out visitors. */
+    public List<Entry> safeLog = new ArrayList<>();
 
     public Snitch() {}
 
@@ -45,5 +47,11 @@ public final class Snitch {
     public void add(Entry e, int limit) {
         log.add(e);
         while (log.size() > limit) log.remove(0);
+    }
+
+    public void addSafe(Entry e, int limit) {
+        if (safeLog == null) safeLog = new ArrayList<>();
+        safeLog.add(e);
+        while (safeLog.size() > limit) safeLog.remove(0);
     }
 }

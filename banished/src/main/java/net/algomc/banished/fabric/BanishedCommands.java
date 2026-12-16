@@ -3,7 +3,6 @@ package net.algomc.banished.fabric;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.StringArgument;
-import com.mojang.brigadier.context.CommandContext;
 import java.util.UUID;
 import net.algomc.banished.logic.EssenceBank;
 import net.algomc.banished.logic.PearlClock;
@@ -17,10 +16,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
 
 final class BanishedCommands {
     private BanishedCommands() {}
@@ -28,7 +24,18 @@ final class BanishedCommands {
     static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("banished")
             .executes(c -> info(c.getSource(), c.getSource().getPlayerOrException().getUUID(), true))
-            .then(Commands.literal("gold").then(Commands.argument("days", IntegerArgument.integer(1)).executes(BanishedCommands::gold)))
+            .then(Commands.literal("self").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                Prisoner existing = BanishedMod.data().prisoners.get(p.getUUID());
+                if (existing != null && !existing.freed) {
+                    c.getSource().sendFailure(Msg.error("You are already banished. /banished free " + p.getGameProfile().name() + " to undo."));
+                    return 0;
+                }
+                BanishedMod.banishSelf(p);
+                c.getSource().sendSuccess(() -> Msg.ok("Banished yourself for testing. Your own pearl is in your inventory. /banished free "
+                    + p.getGameProfile().name() + " ends it."), true);
+                return 1;
+            }))
             .then(Commands.literal("list").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(c -> {
                 if (BanishedMod.data().prisoners.isEmpty()) c.getSource().sendSuccess(() -> Msg.info("Nobody is banished."), false);
                 for (Prisoner p : BanishedMod.data().prisoners.values()) {
@@ -55,18 +62,7 @@ final class BanishedCommands {
                     BanishedMod.free(p, "An admin freed you.");
                     c.getSource().sendSuccess(() -> Msg.ok("Freed " + p.name + "."), true);
                     return 1;
-                })))
-            .then(Commands.literal("setessence").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
-                .then(Commands.argument("player", StringArgument.word()).then(Commands.argument("essence", IntegerArgument.integer(1)).executes(c -> {
-                    Prisoner p = byName(StringArgument.getString(c, "player"));
-                    if (p == null || p.freed) {
-                        c.getSource().sendFailure(Msg.error("That player isn't banished."));
-                        return 0;
-                    }
-                    p.essence = IntegerArgument.getInteger(c, "essence");
-                    c.getSource().sendSuccess(() -> Msg.ok(p.name + "'s pearl now holds " + (int) p.essence + " essence."), true);
-                    return 1;
-                })))));
+                }))));
 
         d.register(Commands.literal("essence")
             .executes(c -> {
@@ -117,8 +113,7 @@ final class BanishedCommands {
         src.sendSuccess(() -> Component.literal((self ? "You were" : p.name + " was") + " banished by " + p.killerName).withStyle(ChatFormatting.DARK_PURPLE), false);
         src.sendSuccess(() -> Msg.info("Banished for " + Durations.format(p.servedMillis) + ". Essence: " + fmt(p.essence) + "/" + fmt(cap)
             + " (" + PearlClock.formatDhm(left) + " left at " + fmt(PearlClock.drainPerDay(p.daysBanished(), s)) + "/day)"), false);
-        src.sendSuccess(() -> Msg.info("Pearl cap: " + fmt(PearlClock.capDays(p.capReductionDays, s)) + " days. You can still buy "
-            + PearlClock.reducibleDays(p.capReductionDays, s) + " days off with /banished gold <days> (" + s.goldPerCapDay() + " gold ingots each)."), false);
+        src.sendSuccess(() -> Msg.info("Pearl cap: " + fmt(PearlClock.capDays(p.capReductionDays, s)) + " days."), false);
         src.sendSuccess(() -> Msg.highlight("Pearl: " + describe(p.location)), false);
         return 1;
     }
@@ -135,46 +130,6 @@ final class BanishedCommands {
             case ITEM_FRAME -> "in an item frame" + at;
             case UNKNOWN -> l.dimension == null ? "unknown" : "last seen" + at;
         };
-    }
-
-    private static int gold(CommandContext<CommandSourceStack> c) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ServerPlayer p = c.getSource().getPlayerOrException();
-        Prisoner pr = BanishedMod.data().prisoners.get(p.getUUID());
-        if (pr == null || pr.freed) {
-            p.sendSystemMessage(Msg.error("Only banished players can do that."));
-            return 0;
-        }
-        if (p.level().dimension() != Level.NETHER) {
-            p.sendSystemMessage(Msg.error("You can only do that in the Nether."));
-            return 0;
-        }
-        PearlClock.Settings s = BanishedMod.cfg().clock();
-        int days = Math.min(IntegerArgument.getInteger(c, "days"), PearlClock.reducibleDays(pr.capReductionDays, s));
-        if (days <= 0) {
-            p.sendSystemMessage(Msg.error("Your pearl's cap is already at the minimum."));
-            return 0;
-        }
-        int cost = days * s.goldPerCapDay();
-        Inventory inv = p.getInventory();
-        if (inv.countItem(Items.GOLD_INGOT) < cost) {
-            p.sendSystemMessage(Msg.error("That costs " + cost + " gold ingots."));
-            return 0;
-        }
-        int left = cost;
-        for (int i = 0; i < inv.getContainerSize() && left > 0; i++) {
-            ItemStack st = inv.getItem(i);
-            if (st.is(Items.GOLD_INGOT)) {
-                int n = Math.min(left, st.getCount());
-                st.shrink(n);
-                left -= n;
-            }
-        }
-        pr.capReductionDays += days;
-        double cap = PearlClock.capEssence(pr.daysBanished(), pr.capReductionDays, s);
-        if (pr.essence > cap) pr.essence = cap;
-        p.sendSystemMessage(Msg.ok("Paid " + cost + " gold. Your pearl now holds at most " + fmt(PearlClock.capDays(pr.capReductionDays, s)) + " days."));
-        BanishedMod.save();
-        return 1;
     }
 
     static String fmt(double v) {

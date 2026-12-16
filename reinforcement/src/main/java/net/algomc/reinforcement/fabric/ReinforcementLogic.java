@@ -44,7 +44,10 @@ public final class ReinforcementLogic {
         return b == null ? Reinforcements.config().bypassDefault : b;
     }
 
-    /** The group a player reinforces to: their chosen group if still allowed, else their personal group. */
+    /** Set by a mod that knows about combat (worldrules wires it to the combat tag). */
+    public static java.util.function.Predicate<UUID> inCombat = u -> false;
+
+    /** The group a player reinforces to: their assigned group if still allowed, else their private group. */
     public static Group targetGroup(ServerPlayer p) {
         BuildSession s = session(p);
         if (s.groupId >= 0) {
@@ -54,13 +57,11 @@ public final class ReinforcementLogic {
             }
             s.groupId = -1;
         }
-        Group personal = Order.groups().personalGroup(p.getUUID());
-        if (personal != null) return personal;
-        // No group chosen: use the first group they can reinforce to.
-        for (Group g : Order.groups().groupsOf(p.getUUID())) {
-            if (!g.deleted && Order.hasPermission(g.id, p.getUUID(), ReinforcementPermissions.REINFORCE.id())) return g;
-        }
-        return null;
+        return Order.groups().secretGroup(p.getUUID(), System.currentTimeMillis());
+    }
+
+    public static String groupName(Group g) {
+        return Order.groups().displayName(g);
     }
 
     // ---------------------------------------------------------------- inventory helpers
@@ -112,7 +113,7 @@ public final class ReinforcementLogic {
         }
         Group target = targetGroup(p);
         if (target == null) {
-            if (feedback) Msg.actionBar(p, Msg.error("You're not in a group yet. Make one with /group create <name>."));
+            if (feedback) Msg.actionBar(p, Msg.error("No group to reinforce to."));
             return false;
         }
         long now = System.currentTimeMillis();
@@ -141,7 +142,7 @@ public final class ReinforcementLogic {
         } else {
             int groupId = existing != null ? existing.groupId : target.id;
             Reinforcements.put(level, pos, new Reinforcement(groupId, tier.id, tier.hits, now));
-            if (feedback) Msg.actionBar(p, Msg.ok("Reinforced with " + tier.name + " for " + Order.group(groupId).name + "."));
+            if (feedback) Msg.actionBar(p, Msg.ok("Reinforced with " + tier.name + " for " + groupName(Order.group(groupId)) + "."));
         }
         level.playSound(null, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.3f, 1.6f);
         if (feedback) {
@@ -180,7 +181,7 @@ public final class ReinforcementLogic {
         if (insider) {
             Group g = Order.group(r.groupId);
             c.append(Component.literal(fmt(r.health) + "/" + max).withStyle(ChatFormatting.WHITE));
-            c.append(Component.literal(" | " + (g == null ? "?" : g.name)).withStyle(ChatFormatting.AQUA));
+            c.append(Component.literal(" | ")).append(Order.coloredName(g));
         } else {
             int pct = max <= 0 ? 0 : (int) Math.ceil(100.0 * r.health / max);
             c.append(Component.literal(pct + "%").withStyle(ChatFormatting.WHITE));

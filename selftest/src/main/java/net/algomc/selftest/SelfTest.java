@@ -102,6 +102,8 @@ public final class SelfTest implements ModInitializer {
         check("reinforce", ReinforcementLogic.reinforce(a, level, stonePos, stone, false), "reinforce returned false");
         Reinforcement r = Reinforcements.get(level, stonePos);
         check("reinforced to a group of theirs", r != null && groups.isMember(r.groupId, a.getUUID()), "r=" + r);
+        check("default is a hidden private group", r != null && groups.isSecretGroupOf(r.groupId, a.getUUID())
+            && groups.groupsOf(a.getUUID()).stream().noneMatch(g -> g.id == r.groupId), "r=" + r);
         check("material used", ReinforcementLogic.count(a, Items.STONE) == 63, "count=" + ReinforcementLogic.count(a, Items.STONE));
 
         boolean broke = b.gameMode.destroyBlock(stonePos);
@@ -126,6 +128,39 @@ public final class SelfTest implements ModInitializer {
         ReinforcementLogic.reinforce(a, level, stonePos, stone, false);
         boolean ownBreak = a.gameMode.destroyBlock(stonePos);
         check("owner bypass breaks instantly", ownBreak && Reinforcements.get(level, stonePos) == null, "broke=" + ownBreak);
+
+        // ---------------- /bh material clicks, /ba assign
+        var att = net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.invoker();
+        BlockPos hp = base.west(3);
+        level.setBlockAndUpdate(hp, Blocks.STONE.defaultBlockState());
+        a.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STONE, 8));
+        a.setShiftKeyDown(true);
+        att.interact(a, level, InteractionHand.MAIN_HAND, hp, Direction.UP);
+        check("sneak-click with material does nothing when /bh is off", Reinforcements.get(level, hp) == null, "reinforced");
+        a.setShiftKeyDown(false);
+        ReinforcementLogic.session(a).handMode = true;
+        att.interact(a, level, InteractionHand.MAIN_HAND, hp, Direction.UP);
+        check("/bh: left-click with material reinforces", Reinforcements.get(level, hp) != null && a.getMainHandItem().getCount() == 7,
+            "r=" + Reinforcements.get(level, hp) + " left=" + a.getMainHandItem().getCount());
+        BlockPos bp = base.west(5);
+        level.setBlockAndUpdate(bp, Blocks.STONE.defaultBlockState());
+        b.getInventory().add(new ItemStack(Items.STONE, 4));
+        ReinforcementLogic.reinforce(b, level, bp, stone, false);
+        var sess = ReinforcementLogic.session(a);
+        sess.selection.clear();
+        sess.selectionLevel = level.dimension();
+        sess.selection.add(hp);
+        sess.selection.add(bp);
+        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "ba Town");
+        check("/ba refuses a selection with someone else's blocks", groups.isSecretGroupOf(Reinforcements.get(level, hp).groupId, a.getUUID())
+            && groups.isSecretGroupOf(Reinforcements.get(level, bp).groupId, b.getUUID()), "hp=" + Reinforcements.get(level, hp).groupId);
+        sess.selection.clear();
+        sess.selection.add(hp);
+        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "ba Town");
+        check("/ba moves your own blocks to the group", Reinforcements.get(level, hp).groupId == town.id && sess.selection.isEmpty(),
+            "group=" + Reinforcements.get(level, hp).groupId);
+        sess.handMode = false;
+        sess.groupId = -1;
 
         // ---------------- Containers
         BlockPos chestPos = base.east(3);
@@ -275,8 +310,41 @@ public final class SelfTest implements ModInitializer {
         float h1 = pig1.getHealth(), h2 = pig2.getHealth();
         pig1.hurtServer(level, level.damageSources().lava(), 4f);
         pig2.hurtServer(level, level.damageSources().lava(), 4f);
-        check("Fire Resistance I halves lava", Math.abs(h1 - pig1.getHealth() - 2f) < 0.01, "took " + (h1 - pig1.getHealth()));
-        check("Fire Resistance II ignores lava", pig2.getHealth() == h2, "took " + (h2 - pig2.getHealth()));
+        float t1 = h1 - pig1.getHealth(), t2 = h2 - pig2.getHealth();
+        pig1.setInvulnerableTime(0);
+        pig2.setInvulnerableTime(0);
+        pig1.hurtServer(level, level.damageSources().lava(), 4f);
+        pig2.hurtServer(level, level.damageSources().lava(), 4f);
+        check("Fire Resistance: lava hits land less often, not weaker", Math.abs(t1 - 4f) < 0.01 && Math.abs(t2 - 4f) < 0.01
+            && Math.abs(h1 - pig1.getHealth() - 4f) < 0.01 && Math.abs(h2 - pig2.getHealth() - 4f) < 0.01
+            && net.algomc.worldrules.fabric.WorldRulesMod.cfg().fireResistanceLavaIntervalTicks == 20
+            && net.algomc.worldrules.fabric.WorldRulesMod.cfg().fireResistanceIILavaIntervalTicks == 40,
+            "first=" + t1 + "/" + t2 + " total=" + (h1 - pig1.getHealth()) + "/" + (h2 - pig2.getHealth()));
+        double maceShare = net.algomc.worldrules.fabric.WorldRulesMod.cfg().maceHelmetShare;
+        var hs = new net.minecraft.world.entity.animal.equine.Horse(net.minecraft.world.entity.EntityTypes.HORSE, level);
+        hs.snapTo(base.getX() + 0.5, base.getY() + 5, base.getZ() + 0.5, 0, 0);
+        level.addFreshEntity(hs);
+        double hsBps = hs.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).getBaseValue() * net.algomc.worldrules.logic.HorseSpeed.BPS_PER_ATTRIBUTE;
+        check("new horses get a speed roll", hs.entityTags().contains("algomc_speed_rolled") && hsBps >= 4.7 && hsBps <= 14.3, "bps=" + hsBps);
+        hs.discard();
+        FakePlayer d = new FakePlayer(level, new GameProfile(UUID.fromString("00000000-0000-0000-0000-0000000000d4"), "Dave")) {
+            @Override
+            public boolean isInvulnerableTo(ServerLevel l, net.minecraft.world.damagesource.DamageSource src) { return false; }
+        };
+        d.setHealth(20f);
+        d.setInvulnerableTime(0);
+        d.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        ItemStack keepHand = a.getMainHandItem().copy();
+        a.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.MACE));
+        d.hurtServer(level, level.damageSources().playerAttack(a), 10f);
+        int helmetDmg = d.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).getDamageValue();
+        float took = 20f - d.getHealth();
+        a.setItemInHand(InteractionHand.MAIN_HAND, keepHand);
+        d.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, ItemStack.EMPTY);
+        d.setHealth(20f);
+        check("mace sends half to the helmet", maceShare == 0.5 && helmetDmg >= 5 && helmetDmg <= 6 && took > 0 && took <= 5.01, "helmet=" + helmetDmg + " took=" + took + "");
+        check("wind and fire charges stack 16", new ItemStack(Items.WIND_CHARGE).getMaxStackSize() == 16 && new ItemStack(Items.FIRE_CHARGE).getMaxStackSize() == 16,
+            "wind=" + new ItemStack(Items.WIND_CHARGE).getMaxStackSize());
         pig1.discard();
         pig2.discard();
         var gap = new ItemStack(Items.ENCHANTED_GOLDEN_APPLE).get(net.minecraft.core.component.DataComponents.CONSUMABLE);
@@ -299,8 +367,9 @@ public final class SelfTest implements ModInitializer {
         level.setBlockAndUpdate(near, Blocks.DIRT.defaultBlockState());
         net.algomc.core.event.BlockPlacedCallback.EVENT.invoker().onPlaced(level, c, near, Blocks.DIRT.defaultBlockState(), new ItemStack(Items.DIRT));
         net.algomc.core.event.BlockPlacedCallback.EVENT.invoker().onPlaced(level, b, near, Blocks.DIRT.defaultBlockState(), new ItemStack(Items.DIRT));
-        check("snitch logs an outsider, not a member", snitch != null && snitch.log.size() == 1 && snitch.log.get(0).player().equals("Carol"),
-            "log=" + (snitch == null ? null : snitch.log));
+        check("snitch logs an outsider; members go to the safe log", snitch != null && snitch.log.size() == 1 && snitch.log.get(0).player().equals("Carol")
+            && snitch.safeLog.size() == 1 && snitch.safeLog.get(0).player().equals("Bob"),
+            "log=" + (snitch == null ? null : snitch.log) + " safe=" + (snitch == null ? null : snitch.safeLog));
 
         BlockPos plugPos = base.north(30);
         level.setBlockAndUpdate(plugPos, Blocks.JUKEBOX.defaultBlockState());
@@ -322,14 +391,13 @@ public final class SelfTest implements ModInitializer {
         ReinforcementLogic.reinforce(a, level, shopPos, stone, false);
         var shopChest = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(shopPos);
         shopChest.setItem(0, new ItemStack(Items.BREAD, 30));
-        a.getInventory().add(new ItemStack(Items.OAK_SIGN, 1));
         a.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 1));
         net.algomc.shops.fabric.ShopsMod.startSetup(a.getUUID(), true, 12, 1, false);
         net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.invoker().interact(a, level, InteractionHand.MAIN_HAND, shopPos, Direction.UP);
         BlockPos signPos = shopPos.south();
         check("shop made with a sign in front", net.algomc.shops.fabric.ShopsMod.isShopSign(level, signPos)
             && level.getBlockState(signPos).getBlock() instanceof net.minecraft.world.level.block.WallSignBlock
-            && a.getInventory().countItem(Items.OAK_SIGN) == 0, "state=" + level.getBlockState(signPos));
+            , "state=" + level.getBlockState(signPos));
         c.getInventory().clearContent();
         c.getInventory().add(new ItemStack(Items.DIAMOND, 2));
         BlockHitResult signHit = new BlockHitResult(Vec3.atCenterOf(signPos), Direction.SOUTH, signPos, false);
@@ -340,10 +408,14 @@ public final class SelfTest implements ModInitializer {
         c.getInventory().clearContent();
         UseBlockCallback.EVENT.invoker().interact(c, level, InteractionHand.MAIN_HAND, signHit);
         check("no diamonds, no trade", c.getInventory().countItem(Items.BREAD) == 0 && shopChest.countItem(Items.BREAD) == 18, "traded anyway");
+        float chestHealth = Reinforcements.get(level, shopPos).health;
         boolean signBroke = c.gameMode.destroyBlock(signPos);
+        check("shop sign shares the chest's reinforcement", !signBroke && net.algomc.shops.fabric.ShopsMod.isShopSign(level, signPos)
+            && Reinforcements.get(level, shopPos).health < chestHealth, "broke=" + signBroke + " health=" + Reinforcements.get(level, shopPos).health);
+        net.algomc.shops.fabric.ShopsMod.end(level, net.algomc.shops.fabric.ShopsMod.shopAt(level, signPos));
         var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(signPos).inflate(2),
             e -> e.getItem().is(Items.OAK_SIGN));
-        check("breaking the shop sign drops nothing and ends the shop", !net.algomc.shops.fabric.ShopsMod.isShopSign(level, signPos)
-            && level.getBlockState(signPos).isAir() && drops.isEmpty(), "broke=" + signBroke + " drops=" + drops.size());
+        check("ending a shop removes the sign, drops nothing", !net.algomc.shops.fabric.ShopsMod.isShopSign(level, signPos)
+            && level.getBlockState(signPos).isAir() && drops.isEmpty(), "drops=" + drops.size());
     }
 }

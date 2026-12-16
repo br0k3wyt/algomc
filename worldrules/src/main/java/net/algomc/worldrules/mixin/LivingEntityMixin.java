@@ -42,17 +42,39 @@ public abstract class LivingEntityMixin {
         boolean has = original.call(self, effect);
         if (effect == MobEffects.FIRE_RESISTANCE && has) {
             if (source.is(DamageTypes.ON_FIRE)) return true;
-            // Fire Resistance II also makes you immune to lava.
-            var inst = self.getEffect(MobEffects.FIRE_RESISTANCE);
-            return source.is(DamageTypes.LAVA) && inst != null && inst.getAmplifier() >= 1;
+            if (source.is(DamageTypes.LAVA)) {
+                // Lava hits land less often: Fire Resistance I lets one through per lavaInterval ticks, II per lavaIntervalII.
+                var inst = self.getEffect(MobEffects.FIRE_RESISTANCE);
+                var c = WorldRulesMod.cfg();
+                int gap = inst != null && inst.getAmplifier() >= 1 ? c.fireResistanceIILavaIntervalTicks : c.fireResistanceLavaIntervalTicks;
+                long now = self.level().getGameTime();
+                if (now - algomc$lastLavaHit < gap && now >= algomc$lastLavaHit) return true;
+                algomc$lastLavaHit = now;
+                return false;
+            }
+            return false;
         }
         return has;
     }
 
+    @org.spongepowered.asm.mixin.Unique
+    private long algomc$lastLavaHit = Long.MIN_VALUE / 2;
+
     @ModifyVariable(method = "hurtServer", at = @At("HEAD"), argsOnly = true)
     private float algomc$fireResistanceDamage(float damage, ServerLevel level, DamageSource source) {
         LivingEntity self = (LivingEntity) (Object) this;
-        if (source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.ON_FIRE) && self.hasEffect(MobEffects.FIRE_RESISTANCE)) {
+        // Mace hits on a player wearing a helmet: part of the damage goes into the helmet instead.
+        double toHelmet = WorldRulesMod.cfg().maceHelmetShare;
+        if (toHelmet > 0 && self instanceof net.minecraft.world.entity.player.Player && self.getInvulnerableTime() <= 10) {
+            net.minecraft.world.item.ItemStack weapon = source.getWeaponItem();
+            net.minecraft.world.item.ItemStack helmet = self.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
+            if (weapon != null && weapon.is(net.minecraft.world.item.Items.MACE) && !helmet.isEmpty() && helmet.isDamageableItem()) {
+                float absorbed = (float) (damage * Math.min(1.0, toHelmet));
+                helmet.hurtAndBreak(Math.round(absorbed), self, net.minecraft.world.entity.EquipmentSlot.HEAD);
+                damage -= absorbed;
+            }
+        }
+        if (source.is(DamageTypeTags.IS_FIRE) && !source.is(DamageTypes.ON_FIRE) && !source.is(DamageTypes.LAVA) && self.hasEffect(MobEffects.FIRE_RESISTANCE)) {
             return (float) (damage * WorldRulesMod.cfg().fireResistanceFireDamageMultiplier);
         }
         return damage;

@@ -126,10 +126,21 @@ public final class ShopsMod implements ModInitializer {
             if (!(level instanceof ServerLevel sl)) return true;
             Shop shop = BY_SIGN.get(Shop.key(dim(sl), pos.getX(), pos.getY(), pos.getZ()));
             if (shop == null) return true;
-            // The sign drops nothing and the shop is gone; the chest stays locked.
-            remove(shop);
-            sl.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-            if (player instanceof ServerPlayer p) p.sendSystemMessage(Msg.info("The shop sign is gone, and so is the shop."));
+            // The sign shares the chest's reinforcement: breaking it is a hit on the chest's reinforcement.
+            if (!(player instanceof ServerPlayer p)) return false;
+            BlockPos chestPos = new BlockPos(shop.x, shop.y, shop.z);
+            if (p.isCreative()) {
+                say(p, Msg.info("Shop signs can't be broken. Look at the shop and use /chestshop remove to close it."));
+                sl.getServer().execute(() -> writeSign(sl, shop, true));
+                return false;
+            }
+            if (Reinforcements.get(sl, chestPos) == null) {
+                remove(shop);
+                sl.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                return false;
+            }
+            net.algomc.reinforcement.fabric.ReinforcementLogic.onBreak(p, sl, chestPos, sl.getBlockState(chestPos));
+            sl.getServer().execute(() -> { if (BY_SIGN.containsKey(shop.signKey())) writeSign(sl, shop, true); });
             return false;
         });
         ReinforcementEvents.REMOVED.register((level, pos, r) -> {
@@ -162,28 +173,106 @@ public final class ShopsMod implements ModInitializer {
     private static void registerCommands(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("chestshop")
             .executes(c -> {
-                c.getSource().sendSuccess(() -> Msg.highlight("/chestshop on <sell|buy> <amount> <price> [diamonds|blocks]"), false);
-                c.getSource().sendSuccess(() -> Msg.info("Then hold the item and left-click your reinforced chest. You need a sign in your inventory; it goes on the chest's front."), false);
-                c.getSource().sendSuccess(() -> Msg.info("Example: /chestshop on sell 64 1 sells 64 of the held item for 1 diamond."), false);
+                c.getSource().sendSuccess(() -> tag(Msg.highlight("/chestshop on <sell|buy> <amount> <price> [d|db]")), false);
+                c.getSource().sendSuccess(() -> tag(Msg.info("Then hold the item and left-click your reinforced chest. A sign appears on its front. d = diamonds, db = diamond blocks.")), false);
+                c.getSource().sendSuccess(() -> tag(Msg.info("Example: /chestshop on sell 64 1 d sells 64 of the held item for 1 diamond. Looking at a shop: /chestshop group <group|me>, /chestshop remove.")), false);
                 return 1;
             })
             .then(Commands.literal("off").executes(c -> {
                 PENDING.remove(c.getSource().getPlayerOrException().getUUID());
-                c.getSource().sendSuccess(() -> Msg.ok("Chest shop setup off."), false);
+                c.getSource().sendSuccess(() -> tag(Msg.ok("Setup off.")), false);
                 return 1;
             }))
             .then(Commands.literal("on")
                 .then(mode("sell", true))
-                .then(mode("buy", false))));
+                .then(mode("buy", false)))
+            .then(Commands.literal("remove").executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                Shop s = lookedAt(p);
+                if (s == null) { fail(p, "Look at a shop chest or its sign."); return 0; }
+                Reinforcement r = Reinforcements.get(p.level(), new BlockPos(s.x, s.y, s.z));
+                if (r != null && !Order.hasPermission(r.groupId, p.getUUID(), ReinforcementPermissions.CONTAINERS.id())) {
+                    fail(p, "That isn't your shop.");
+                    return 0;
+                }
+                end(p.level(), s);
+                say(p, Msg.ok("Shop closed."));
+                return 1;
+            }))
+            .then(Commands.literal("end").requires(Commands.hasPermission(net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                Shop s = lookedAt(p);
+                if (s == null) { fail(p, "Look at a shop chest or its sign."); return 0; }
+                end(p.level(), s);
+                c.getSource().sendSuccess(() -> tag(Msg.ok("Ended " + ownerLabel(s) + "'s shop at " + s.x + " " + s.y + " " + s.z + ".")), true);
+                return 1;
+            }))
+            .then(Commands.literal("group")
+                .then(Commands.argument("group", net.minecraft.commands.arguments.StringArgument.word()).suggests(net.algomc.order.fabric.GroupCommands.MY_GROUPS)
+                    .executes(c -> assignGroup(c.getSource().getPlayerOrException(), net.minecraft.commands.arguments.StringArgument.getString(c, "group"))))));
     }
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> mode(String word, boolean selling) {
         var amount = Commands.argument("amount", IntegerArgument.integer(1, 1728));
         var price = Commands.argument("price", IntegerArgument.integer(1, 1728));
         price.executes(c -> setup(c, selling, false));
-        price.then(Commands.literal("diamonds").executes(c -> setup(c, selling, false)));
-        price.then(Commands.literal("blocks").executes(c -> setup(c, selling, true)));
+        for (String w : new String[] {"d", "diamond", "diamonds"}) price.then(Commands.literal(w).executes(c -> setup(c, selling, false)));
+        for (String w : new String[] {"db", "block", "blocks"}) price.then(Commands.literal(w).executes(c -> setup(c, selling, true)));
         return Commands.literal(word).then(amount.then(price));
+    }
+
+    /** The shop whose chest or sign the player is looking at, within reach. */
+    static Shop lookedAt(ServerPlayer p) {
+        var hit = p.pick(6.0, 1.0f, false);
+        if (!(hit instanceof net.minecraft.world.phys.BlockHitResult bh) || hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) return null;
+        return shopAt(p.level(), bh.getBlockPos());
+    }
+
+    public static Shop shopAt(Level level, BlockPos pos) {
+        String k = Shop.key(dim(level), pos.getX(), pos.getY(), pos.getZ());
+        Shop s = BY_SIGN.get(k);
+        if (s == null) s = BY_CHEST.get(k);
+        if (s == null && level.getBlockState(pos).getBlock() instanceof ChestBlock) {
+            BlockPos c = Reinforcements.canonical(level, pos, level.getBlockState(pos));
+            s = BY_CHEST.get(Shop.key(dim(level), c.getX(), c.getY(), c.getZ()));
+        }
+        return s;
+    }
+
+    /** Closes a shop and takes its sign away. The chest and its contents stay. */
+    public static void end(ServerLevel level, Shop s) {
+        remove(s);
+        BlockPos sign = new BlockPos(s.signX, s.signY, s.signZ);
+        if (level.getBlockState(sign).getBlock() instanceof WallSignBlock) level.setBlockAndUpdate(sign, Blocks.AIR.defaultBlockState());
+    }
+
+    static String ownerLabel(Shop s) {
+        net.algomc.order.logic.Group g = s.groupId == null ? null : Order.group(s.groupId);
+        return g != null && !g.deleted ? Order.groups().displayName(g) : s.ownerName;
+    }
+
+    private static int assignGroup(ServerPlayer p, String name) {
+        Shop s = lookedAt(p);
+        if (s == null) { fail(p, "Look at a shop chest or its sign."); return 0; }
+        Reinforcement r = Reinforcements.get(p.level(), new BlockPos(s.x, s.y, s.z));
+        if (r == null || !Order.hasPermission(r.groupId, p.getUUID(), ReinforcementPermissions.CONTAINERS.id())) {
+            fail(p, "That isn't your shop.");
+            return 0;
+        }
+        if (name.equalsIgnoreCase("me") || name.equalsIgnoreCase("player")) {
+            s.groupId = null;
+            s.owner = p.getUUID();
+            s.ownerName = p.getGameProfile().name();
+        } else {
+            net.algomc.order.logic.Group g = Order.groups().byName(name);
+            if (g == null) { fail(p, "No group called " + name + "."); return 0; }
+            if (!Order.groups().isMember(g.id, p.getUUID())) { fail(p, "You aren't in " + g.name + "."); return 0; }
+            s.groupId = g.id;
+        }
+        dirty = true;
+        writeSign(p.level(), s, true);
+        say(p, Msg.ok("The shop now shows " + ownerLabel(s) + ". Change the colour with /group color " + (s.groupId == null ? "<group>" : ownerLabel(s)) + " <colour>."));
+        return 1;
     }
 
     /** Same as /chestshop on ..., for the self-test. */
@@ -208,8 +297,8 @@ public final class ShopsMod implements ModInitializer {
         s.price = Math.min(cfg().maxAmount, IntegerArgument.getInteger(c, "price"));
         s.blocks = blocks;
         PENDING.put(p.getUUID(), s);
-        p.sendSystemMessage(Msg.ok("Chest shop setup on: " + (selling ? "selling " : "buying ") + s.amount + " for " + s.price
-            + (blocks ? " diamond blocks" : " diamonds") + ". Hold the item and left-click your reinforced chest. /chestshop off to cancel."));
+        say(p, Msg.ok("Setup on: " + (selling ? "selling " : "buying ") + s.amount + " for " + money(s.price, blocks)
+            + ". Hold the item and left-click your reinforced chest. /chestshop off to cancel."));
         return 1;
     }
 
@@ -218,23 +307,23 @@ public final class ShopsMod implements ModInitializer {
     private static void create(ServerPlayer p, ServerLevel level, BlockPos pos, Shop draft) {
         ItemStack held = p.getMainHandItem();
         if (held.isEmpty()) {
-            p.sendSystemMessage(Msg.error("Hold the item the shop should " + (draft.selling ? "sell" : "buy") + "."));
+            say(p, Msg.error("Hold the item the shop should " + (draft.selling ? "sell" : "buy") + "."));
             return;
         }
         Reinforcement r = Reinforcements.get(level, pos);
         if (r == null) {
-            p.sendSystemMessage(Msg.error("Only reinforced chests can be shops."));
+            say(p, Msg.error("Only reinforced chests can be shops."));
             return;
         }
         if (!Order.hasPermission(r.groupId, p.getUUID(), ReinforcementPermissions.CONTAINERS.id())) {
-            p.sendSystemMessage(Msg.error("You can't open that chest, so you can't make it a shop."));
+            say(p, Msg.error("You can't open that chest, so you can't make it a shop."));
             return;
         }
         Shop existing = BY_CHEST.get(Shop.key(dim(level), pos.getX(), pos.getY(), pos.getZ()));
         if (existing != null) {
             BlockPos oldSign = new BlockPos(existing.signX, existing.signY, existing.signZ);
             if (level.getBlockState(oldSign).getBlock() instanceof WallSignBlock) {
-                p.sendSystemMessage(Msg.error("That chest is already a shop. Break its sign first to change it."));
+                say(p, Msg.error("That chest is already a shop. Look at it and /chestshop remove first to change it."));
                 return;
             }
             remove(existing);
@@ -242,7 +331,7 @@ public final class ShopsMod implements ModInitializer {
         Direction facing = level.getBlockState(pos).getValue(ChestBlock.FACING);
         BlockPos signPos = pos.relative(facing);
         if (!level.getBlockState(signPos).canBeReplaced()) {
-            p.sendSystemMessage(Msg.error("The space in front of the chest must be empty for the sign."));
+            say(p, Msg.error("The space in front of the chest must be empty for the sign."));
             return;
         }
         Block wallSign = Blocks.OAK_WALL_SIGN;
@@ -259,9 +348,9 @@ public final class ShopsMod implements ModInitializer {
                 }
             }
         }
-        if (cfg().consumeSign && !p.isCreative()) {
+        if (cfg().requireSign && !p.isCreative()) {
             if (signSlot < 0) {
-                p.sendSystemMessage(Msg.error("You need a sign in your inventory for the shop."));
+                say(p, Msg.error("You need a sign in your inventory for the shop."));
                 return;
             }
             inv.getItem(signSlot).shrink(1);
@@ -288,8 +377,8 @@ public final class ShopsMod implements ModInitializer {
         dirty = true;
         PENDING.remove(p.getUUID());
         writeSign(level, s, true);
-        p.sendSystemMessage(Msg.ok("Shop made: " + (s.selling ? "selling " : "buying ") + s.amount + " " + held.getHoverName().getString()
-            + " for " + s.price + (s.blocks ? " diamond blocks." : " diamonds.")));
+        say(p, Msg.ok("Shop made: " + (s.selling ? "selling " : "buying ") + s.amount + " " + held.getHoverName().getString()
+            + " for " + money(s.price, s.blocks) + "."));
     }
 
     // ---------------------------------------------------------------- signs
@@ -304,8 +393,11 @@ public final class ShopsMod implements ModInitializer {
         s.lastInStock = inStock;
         String name = item.isEmpty() ? "?" : item.getHoverName().getString();
         if (name.length() > 15) name = name.substring(0, 15);
+        net.algomc.order.logic.Group g = s.groupId == null ? null : Order.group(s.groupId);
+        Component owner = g != null && !g.deleted ? Order.coloredName(g).withStyle(st -> Order.color(g) == null ? st.withColor(ChatFormatting.DARK_AQUA) : st)
+            : Component.literal(s.ownerName);
         List<Component> lines = List.of(
-            Component.literal(s.ownerName),
+            owner,
             Component.literal(name),
             Component.literal(s.priceLine()).withStyle(inStock ? ChatFormatting.DARK_GREEN : ChatFormatting.RED),
             Component.literal(s.selling ? "Selling" : "Buying"));
@@ -323,8 +415,18 @@ public final class ShopsMod implements ModInitializer {
             ServerLevel level = levelOf(server, s.dimension);
             if (level == null || level.getChunkSource().getChunkNow(s.x >> 4, s.z >> 4) == null) continue;
             BlockPos sign = new BlockPos(s.signX, s.signY, s.signZ);
-            if (!(level.getBlockState(sign).getBlock() instanceof WallSignBlock) || !(level.getBlockState(new BlockPos(s.x, s.y, s.z)).getBlock() instanceof ChestBlock)) {
+            BlockPos chestPos = new BlockPos(s.x, s.y, s.z);
+            BlockState chestState = level.getBlockState(chestPos);
+            if (!(chestState.getBlock() instanceof ChestBlock) || Reinforcements.get(level, chestPos) == null) {
                 remove(s);
+                if (level.getBlockState(sign).getBlock() instanceof WallSignBlock) level.setBlockAndUpdate(sign, Blocks.AIR.defaultBlockState());
+                continue;
+            }
+            if (!(level.getBlockState(sign).getBlock() instanceof WallSignBlock)) {
+                // Knocked off by an explosion or water: the chest is still protected, so the sign comes back.
+                if (!level.getBlockState(sign).canBeReplaced()) { remove(s); continue; }
+                level.setBlockAndUpdate(sign, Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, chestState.getValue(ChestBlock.FACING)));
+                writeSign(level, s, true);
                 continue;
             }
             writeSign(level, s, false);
@@ -345,16 +447,16 @@ public final class ShopsMod implements ModInitializer {
         if (item.isEmpty()) return;
         Component name = Component.literal("[" + item.getHoverName().getString() + "]").withStyle(st -> st.withColor(ChatFormatting.AQUA)
             .withHoverEvent(new HoverEvent.ShowItem(ItemStackTemplate.fromNonEmptyStack(item))));
-        p.sendSystemMessage(Component.literal(s.ownerName + (s.selling ? " sells " : " buys ") + s.amount + " x ").withStyle(ChatFormatting.GRAY)
+        say(p, Component.literal(ownerLabel(s) + (s.selling ? " sells " : " buys ") + s.amount + " x ").withStyle(ChatFormatting.GRAY)
             .append(name)
-            .append(Component.literal(" for " + s.price + (s.blocks ? " diamond blocks" : " diamonds") + ". Hover the item to see exactly what it is.").withStyle(ChatFormatting.GRAY)));
+            .append(Component.literal(" for " + money(s.price, s.blocks) + ". Hover the item to see exactly what it is.").withStyle(ChatFormatting.GRAY)));
     }
 
     private static void trade(ServerPlayer p, ServerLevel level, Shop s) {
         ItemStack item = decode(level.getServer(), s.itemJson);
         Container chest = chest(level, s);
         if (item.isEmpty() || chest == null) {
-            p.sendSystemMessage(Msg.error("This shop is broken."));
+            say(p, Msg.error("This shop is broken."));
             return;
         }
         ItemStack money = new ItemStack(currencyItem(s));
@@ -364,16 +466,16 @@ public final class ShopsMod implements ModInitializer {
         Predicate<ItemStack> isMoney = currency(s);
         if (s.selling) {
             if (count(chest, isItem) < s.amount) { fail(p, "This shop is out of stock."); writeSign(level, s, false); return; }
-            if (count(playerMain, isMoney) < s.price) { fail(p, "You need " + s.price + (s.blocks ? " diamond blocks." : " diamonds.")); return; }
+            if (count(playerMain, isMoney) < s.price) { fail(p, "You need " + money(s.price, s.blocks) + "."); return; }
             if (room(playerMain, item) < s.amount) { fail(p, "Your inventory is full."); return; }
             if (room(chest, money) < s.price) { fail(p, "The shop chest is full."); return; }
             take(playerMain, isMoney, s.price);
             put(chest, money, s.price);
             take(chest, isItem, s.amount);
             put(playerMain, item, s.amount);
-            p.sendSystemMessage(Msg.ok("Bought " + s.amount + " " + item.getHoverName().getString() + " for " + s.price + (s.blocks ? " diamond blocks." : " diamonds.")));
+            say(p, Msg.ok("Bought " + s.amount + " " + item.getHoverName().getString() + " for " + money(s.price, s.blocks) + "."));
         } else {
-            if (count(chest, isMoney) < s.price) { fail(p, "This shop has run out of diamonds."); writeSign(level, s, false); return; }
+            if (count(chest, isMoney) < s.price) { fail(p, "This shop has run out of " + (s.blocks ? "diamond blocks." : "diamonds.")); writeSign(level, s, false); return; }
             if (count(playerMain, isItem) < s.amount) { fail(p, "You need " + s.amount + " " + item.getHoverName().getString() + " (exactly as shown)."); return; }
             if (room(playerMain, money) < s.price) { fail(p, "Your inventory is full."); return; }
             if (room(chest, item) < s.amount) { fail(p, "The shop chest is full."); return; }
@@ -381,7 +483,7 @@ public final class ShopsMod implements ModInitializer {
             put(chest, item, s.amount);
             take(chest, isMoney, s.price);
             put(playerMain, money, s.price);
-            p.sendSystemMessage(Msg.ok("Sold " + s.amount + " " + item.getHoverName().getString() + " for " + s.price + (s.blocks ? " diamond blocks." : " diamonds.")));
+            say(p, Msg.ok("Sold " + s.amount + " " + item.getHoverName().getString() + " for " + money(s.price, s.blocks) + "."));
         }
         chest.setChanged();
         inv.setChanged();
@@ -389,7 +491,20 @@ public final class ShopsMod implements ModInitializer {
     }
 
     private static void fail(ServerPlayer p, String text) {
-        p.sendSystemMessage(Msg.error(text));
+        say(p, Msg.error(text));
+    }
+
+    static net.minecraft.network.chat.MutableComponent tag(Component body) {
+        return Component.literal("[Chestshop] ").withStyle(ChatFormatting.GOLD).append(body);
+    }
+
+    static void say(ServerPlayer p, Component body) {
+        p.sendSystemMessage(tag(body));
+    }
+
+    /** "1 diamond", "3 diamonds", "1 diamond block", "2 diamond blocks". */
+    static String money(int n, boolean blocks) {
+        return n + (blocks ? (n == 1 ? " diamond block" : " diamond blocks") : (n == 1 ? " diamond" : " diamonds"));
     }
 
     private static Container chest(ServerLevel level, Shop s) {

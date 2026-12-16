@@ -173,7 +173,11 @@ public final class Snitches {
     }
 
     private static boolean ignored(Snitch s, ServerPlayer p) {
-        if (p.isSpectator()) return true;
+        return p.isSpectator();
+    }
+
+    /** Members of the owning group go to the separate safe log, without alerts. */
+    private static boolean member(Snitch s, ServerPlayer p) {
         return cfg().snitchIgnoresMembers && Order.groups().isMember(s.groupId, p.getUUID());
     }
 
@@ -181,8 +185,13 @@ public final class Snitches {
     private static void record(ServerPlayer p, Level level, BlockPos pos, String action, String detail, boolean alert) {
         for (Snitch s : covering(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
             if (s.type != Snitch.Type.SNITCH || ignored(s, p)) continue;
-            s.add(new Snitch.Entry(System.currentTimeMillis(), action, p.getGameProfile().name(), detail, pos.getX(), pos.getY(), pos.getZ()), cfg().logLimit);
+            Snitch.Entry entry = new Snitch.Entry(System.currentTimeMillis(), action, p.getGameProfile().name(), detail, pos.getX(), pos.getY(), pos.getZ());
             dirty = true;
+            if (member(s, p)) {
+                s.addSafe(entry, cfg().logLimit);
+                continue;
+            }
+            s.add(entry, cfg().logLimit);
             if (alert) alert(level.getServer(), s, ALERTS, describe(action, p.getGameProfile().name(), detail) + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         }
     }
@@ -220,8 +229,13 @@ public final class Snitches {
                 now.add(s.key());
                 if (!before.contains(s.key())) {
                     BlockPos b = p.blockPosition();
-                    s.add(new Snitch.Entry(System.currentTimeMillis(), "entry", p.getGameProfile().name(), "", b.getX(), b.getY(), b.getZ()), cfg().logLimit);
+                    Snitch.Entry entry = new Snitch.Entry(System.currentTimeMillis(), "entry", p.getGameProfile().name(), "", b.getX(), b.getY(), b.getZ());
                     dirty = true;
+                    if (member(s, p)) {
+                        s.addSafe(entry, cfg().logLimit);
+                        continue;
+                    }
+                    s.add(entry, cfg().logLimit);
                     alert(server, s, ALERTS, p.getGameProfile().name() + " entered at " + b.getX() + " " + b.getY() + " " + b.getZ());
                 }
             }
@@ -293,7 +307,7 @@ public final class Snitches {
                 CommandSourceStack src = c.getSource();
                 src.sendSuccess(() -> Msg.highlight("Snitches: reinforce a " + cfg().snitchBlock.replace("minecraft:", "") + " (logs visitors) or a "
                     + cfg().plugBlock.replace("minecraft:", "") + " (a plug: overhears local chat) to a group."), false);
-                src.sendSuccess(() -> Msg.info("/snitch list, /snitch log [page] (look at it), /snitch name <name>, /snitch clear"), false);
+                src.sendSuccess(() -> Msg.info("/snitch list, /snitch log [page] (look at it), /snitch safelog [page] (your group's own actions), /snitch name <name>, /snitch clear"), false);
                 return 1;
             })
             .then(Commands.literal("list").executes(c -> {
@@ -302,7 +316,7 @@ public final class Snitches {
                 for (Snitch s : index.all()) {
                     if (!Order.hasPermission(s.groupId, p.getUUID(), LOGS.id())) continue;
                     Group g = Order.group(s.groupId);
-                    p.sendSystemMessage(Msg.info((s.type == Snitch.Type.PLUG ? "[Plug] " : "[Snitch] ") + s.name + " | " + (g == null ? "?" : g.name)
+                    p.sendSystemMessage(Msg.info((s.type == Snitch.Type.PLUG ? "[Plug] " : "[Snitch] ") + s.name + " | " + Order.groups().displayName(g)
                         + " | " + s.x + " " + s.y + " " + s.z + " " + s.dimension.replace("minecraft:", "") + " | " + s.log.size() + " entries"));
                     if (++n >= 40) break;
                 }
@@ -312,6 +326,9 @@ public final class Snitches {
             .then(Commands.literal("log")
                 .executes(c -> showLog(c.getSource(), 1))
                 .then(Commands.argument("page", IntegerArgument.integer(1)).executes(c -> showLog(c.getSource(), IntegerArgument.getInteger(c, "page")))))
+            .then(Commands.literal("safelog")
+                .executes(c -> showSafeLog(c.getSource(), 1))
+                .then(Commands.argument("page", IntegerArgument.integer(1)).executes(c -> showSafeLog(c.getSource(), IntegerArgument.getInteger(c, "page")))))
             .then(Commands.literal("name").then(Commands.argument("name", StringArgument.greedyString()).executes(c -> {
                 Snitch s = target(c.getSource(), MANAGE);
                 if (s == null) return 0;
@@ -326,6 +343,7 @@ public final class Snitches {
                 Snitch s = target(c.getSource(), MANAGE);
                 if (s == null) return 0;
                 s.log.clear();
+                if (s.safeLog != null) s.safeLog.clear();
                 dirty = true;
                 c.getSource().sendSuccess(() -> Msg.ok("Cleared the log of " + s.name + "."), false);
                 return 1;
@@ -335,17 +353,27 @@ public final class Snitches {
     private static int showLog(CommandSourceStack src, int page) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         Snitch s = target(src, LOGS);
         if (s == null) return 0;
+        return showEntries(src, s.name, s.log, page);
+    }
+
+    private static int showSafeLog(CommandSourceStack src, int page) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        Snitch s = target(src, LOGS);
+        if (s == null) return 0;
+        return showEntries(src, s.name + " safe log (your group)", s.safeLog == null ? List.of() : s.safeLog, page);
+    }
+
+    private static int showEntries(CommandSourceStack src, String title, List<Snitch.Entry> log, int page) {
         int size = cfg().logPageSize;
-        int pages = Math.max(1, (s.log.size() + size - 1) / size);
+        int pages = Math.max(1, (log.size() + size - 1) / size);
         int pg = Math.min(page, pages);
-        src.sendSuccess(() -> Msg.highlight(s.name + " (page " + pg + "/" + pages + ", newest first, times UTC)"), false);
-        int start = s.log.size() - 1 - (pg - 1) * size;
+        src.sendSuccess(() -> Msg.highlight(title + " (page " + pg + "/" + pages + ", newest first, times UTC)"), false);
+        int start = log.size() - 1 - (pg - 1) * size;
         for (int i = start; i > start - size && i >= 0; i--) {
-            Snitch.Entry e = s.log.get(i);
+            Snitch.Entry e = log.get(i);
             String line = TIME.format(Instant.ofEpochMilli(e.at())) + " " + describe(e.action(), e.player(), e.detail()) + " (" + e.x() + " " + e.y() + " " + e.z() + ")";
             src.sendSuccess(() -> Msg.info(line), false);
         }
-        if (s.log.isEmpty()) src.sendSuccess(() -> Msg.info("Nothing logged yet."), false);
+        if (log.isEmpty()) src.sendSuccess(() -> Msg.info("Nothing logged yet."), false);
         return 1;
     }
 

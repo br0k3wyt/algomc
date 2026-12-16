@@ -28,9 +28,13 @@ public final class WorldRulesConfig {
     // Potions and arrows
     public double strengthDamagePerLevel = 1.0;
     public double weaknessDamagePerLevel = -1.0;
-    /** Fire Resistance stops burning; fire, lava and hot floors deal this fraction of their damage. */
+    /** Fire Resistance stops burning; fire and hot floors deal this fraction of their damage. */
     public double fireResistanceFireDamageMultiplier = 0.5;
-    /** Enchanted golden apples and totems give Fire Resistance II (immune to lava). Needs a restart. */
+    /** With Fire Resistance I, lava hurts at most once per this many ticks (normal lava: every 10, so 20 = half as often). */
+    public int fireResistanceLavaIntervalTicks = 20;
+    /** With Fire Resistance II, lava hurts at most once per this many ticks (40 = a quarter as often). */
+    public int fireResistanceIILavaIntervalTicks = 40;
+    /** Enchanted golden apples and totems give Fire Resistance II. Needs a restart. */
     public boolean gappleAndTotemFireResistanceII = true;
     public double harmingIDamage = 3.0;
     public double harmingIIDamage = 4.0;
@@ -68,4 +72,23 @@ public final class WorldRulesConfig {
     public int goldenAppleStackSize = 16;
     public int endCrystalStackSize = 1;
     public int respawnAnchorStackSize = 1;
+    public int windChargeStackSize = 16;
+
+    /** Natural horses roll top speeds skewed fast: horseTargetShare of them reach horseTargetSpeedBps or more. */
+    public boolean horseSpeedRolls = true;
+    public double horseMinSpeedBps = 4.74;
+    public double horseMaxSpeedBps = 14.23;
+    public double horseTargetSpeedBps = 10.5;
+    public double horseTargetShare = 0.7;
+    /** Horses start at horseStartSpeedFraction of their top speed and ride up to it over horseRideUpSeconds of holding forward. */
+    public boolean horseRideUp = true;
+    public double horseStartSpeedFraction = 0.35;
+    public double horseRideUpSeconds = 4.0;
+    /** How fast the ride-up drains when you let go of forward. */
+    public double horseSlowDownSeconds = 1.5;
+    /** Share of a mace hit that goes into the victim's helmet durability instead of the player (0 = off). No helmet: full damage. */
+    public double maceHelmetShare = 0.5;
+    /** Action-bar speed (blocks/s) while riding a horse or minecart, or gliding. */
+    public boolean speedometer = true;
+    public int fireChargeStackSize = 16;
 }

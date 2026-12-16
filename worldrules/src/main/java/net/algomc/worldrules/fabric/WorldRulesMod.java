@@ -68,12 +68,16 @@ public final class WorldRulesMod implements ModInitializer {
     public void onInitialize() {
         CONFIG = ConfigManager.register("worldrules", WorldRulesConfig.class, WorldRulesConfig::new);
         ClientItemFixes.init();
+        Horses.init();
+        net.algomc.reinforcement.fabric.ReinforcementLogic.inCombat = net.algomc.combat.fabric.CombatMod::inCombat;
 
         DefaultItemComponentEvents.MODIFY.register(ctx -> {
             WorldRulesConfig c = CONFIG.get();
             ctx.modify(Items.GOLDEN_APPLE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.goldenAppleStackSize));
             ctx.modify(Items.END_CRYSTAL, b -> b.set(DataComponents.MAX_STACK_SIZE, c.endCrystalStackSize));
             ctx.modify(Items.RESPAWN_ANCHOR, b -> b.set(DataComponents.MAX_STACK_SIZE, c.respawnAnchorStackSize));
+            ctx.modify(Items.WIND_CHARGE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.windChargeStackSize));
+            ctx.modify(Items.FIRE_CHARGE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.fireChargeStackSize));
             if (c.gappleAndTotemFireResistanceII) {
                 // Enchanted golden apples and totems give Fire Resistance II.
                 var gapple = net.minecraft.world.item.component.Consumables.ENCHANTED_GOLDEN_APPLE;

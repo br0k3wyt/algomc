@@ -69,24 +69,28 @@ public final class ReinforcementMod implements ModInitializer {
         BuildSession s = ReinforcementLogic.session(p);
         ItemStack held = p.getMainHandItem();
 
-        // Hand mode: empty hand clicks select placed blocks.
-        if (s.handMode && held.isEmpty()) {
-            BuildCommands.toggleSelection(p, sl, pos);
-            return InteractionResult.FAIL;
-        }
-
-        // Manual reinforcement: sneak + punch while holding a reinforcement material.
         Reinforcement r = Reinforcements.get(sl, pos);
-        if (p.isShiftKeyDown()) {
+        if (s.handMode) {
+            // Hand mode: empty hand selects blocks (or an area patch).
+            if (held.isEmpty()) {
+                BuildCommands.toggleSelection(p, sl, pos);
+                return InteractionResult.FAIL;
+            }
+            // Holding a material: left-click reinforces an unreinforced block; sneak-click also repairs your own.
             Tier tier = Reinforcements.tierForItem(held);
-            if (tier != null) {
+            if (tier != null && (r == null || p.isShiftKeyDown())) {
+                if (ReinforcementLogic.inCombat.test(p.getUUID())) {
+                    Msg.actionBar(p, Msg.error("You can't reinforce while in combat."));
+                    return InteractionResult.PASS;
+                }
                 ReinforcementLogic.reinforce(p, sl, pos, tier, true);
                 return InteractionResult.FAIL;
             }
-            if (r == null) {
-                Msg.actionBar(p, Msg.info("Not reinforced."));
-                return InteractionResult.PASS;
-            }
+        }
+
+        if (p.isShiftKeyDown() && r == null) {
+            Msg.actionBar(p, Msg.info("Not reinforced."));
+            return InteractionResult.PASS;
         }
 
         if (r != null) Msg.actionBar(p, ReinforcementLogic.describe(p, r));

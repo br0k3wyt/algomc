@@ -35,4 +35,5 @@ public final class PermissionRegistry {
     public static final PermissionDef ALLIANCES = register("order.alliances", "Alliances", "Declare and end alliances", Rank.ADMIN);
     public static final PermissionDef RENAME = register("order.rename", "Rename", "Rename the group", Rank.ADMIN);
     public static final PermissionDef BANNER = register("order.banner", "Banner", "Set the group's banner", Rank.ADMIN);
+    public static final PermissionDef COLOR = register("order.color", "Colour", "Set the group's name colour", Rank.ADMIN);
 }

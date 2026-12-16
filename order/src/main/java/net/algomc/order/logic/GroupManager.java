@@ -40,7 +40,7 @@ public final class GroupManager {
             if (g.invites == null) g.invites = new java.util.LinkedHashMap<>();
             if (g.allianceDeclarations == null) g.allianceDeclarations = new LinkedHashSet<>();
             if (g.permissions == null) g.permissions = new HashMap<>();
-            if (!g.deleted) {
+            if (!g.deleted && !g.secret) {
                 byName.put(key(g.name), g.id);
             }
         }
@@ -107,7 +107,7 @@ public final class GroupManager {
     public List<Group> groupsOf(UUID player) {
         List<Group> out = new ArrayList<>();
         for (Group g : data.groups.values()) {
-            if (!g.deleted && g.members.containsKey(player)) {
+            if (!g.deleted && !g.secret && g.members.containsKey(player)) {
                 out.add(g);
             }
         }
@@ -119,7 +119,7 @@ public final class GroupManager {
     public List<Group> visibleGroups(UUID player) {
         Set<Group> out = new LinkedHashSet<>(groupsOf(player));
         for (Group g : data.groups.values()) {
-            if (!g.deleted && !out.contains(g) && effectiveRank(g, player) != null) {
+            if (!g.deleted && !g.secret && !out.contains(g) && effectiveRank(g, player) != null) {
                 out.add(g);
             }
         }
@@ -226,6 +226,40 @@ public final class GroupManager {
         if (p == null) return null;
         Group g = get(p.personalGroupId);
         return g == null || g.deleted ? null : g;
+    }
+
+    /**
+     * The player's hidden private group (only them, never listed or joinable), created on first use.
+     * Returns null for a player who has never joined.
+     */
+    public Group secretGroup(UUID uuid, long now) {
+        PlayerRecord p = data.players.get(uuid);
+        if (p == null) return null;
+        Group g = get(p.secretGroupId);
+        if (g != null && !g.deleted && g.secret) return g;
+        g = new Group(data.nextId++, "private-" + uuid.toString().substring(0, 8), now);
+        g.secret = true;
+        g.members.put(uuid, Rank.OWNER);
+        data.groups.put(g.id, g);
+        p.secretGroupId = g.id;
+        markDirty();
+        return g;
+    }
+
+    /** True if this is the given player's own private group. */
+    public boolean isSecretGroupOf(int groupId, UUID uuid) {
+        Group g = get(groupId);
+        return g != null && g.secret && !g.deleted && g.members.size() == 1 && g.members.get(uuid) == Rank.OWNER;
+    }
+
+    /** The name to show players: private groups show as "Name (private)". */
+    public String displayName(Group g) {
+        if (g == null) return "?";
+        if (g.secret) {
+            UUID owner = g.owner();
+            return (owner == null ? "?" : nameOf(owner)) + " (private)";
+        }
+        return g.name;
     }
 
     private void ensurePersonalGroup(PlayerRecord p, long now) {
@@ -457,6 +491,15 @@ public final class GroupManager {
         g.banner = bannerJson;
         markDirty();
         return Result.ok(bannerJson == null ? g.name + "'s banner is plain again." : g.name + " has a new banner.");
+    }
+
+    /** Sets the group's name colour (a colour name, or null for the default). */
+    public Result setColor(UUID actor, Group g, String color) {
+        if (g.secret) return Result.fail("That group can't be coloured.");
+        if (!hasPermission(g, actor, PermissionRegistry.COLOR.id())) return Result.fail("You can't change " + g.name + "'s colour.");
+        g.color = color;
+        markDirty();
+        return Result.ok(color == null ? g.name + " uses the default colour again." : g.name + " is now shown in " + color.replace('_', ' ') + ".");
     }
 
     public Result declareAlliance(UUID actor, Group g, Group other) {

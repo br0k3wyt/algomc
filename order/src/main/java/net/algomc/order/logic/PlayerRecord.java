@@ -8,6 +8,8 @@ public final class PlayerRecord {
     public long firstSeen;
     public long lastSeen;
     public int personalGroupId = -1;
+    /** The player's hidden private group, or -1 until first needed. */
+    public int secretGroupId = -1;
 
     public PlayerRecord() {}
 

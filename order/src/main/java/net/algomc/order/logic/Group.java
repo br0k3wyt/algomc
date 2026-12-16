@@ -13,6 +13,10 @@ public final class Group {
     public String name;
     public Integer parentId;
     public boolean personal;
+    /** A hidden one-player group used as the default owner of a player's reinforcements. Never listed. */
+    public boolean secret;
+    /** Name colour (a Minecraft colour name such as "gold"), or null for the default. */
+    public String color;
     public long createdAt;
     public boolean deleted;
     public long deletedAt;

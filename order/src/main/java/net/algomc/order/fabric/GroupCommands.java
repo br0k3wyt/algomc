@@ -27,11 +27,16 @@ public final class GroupCommands {
 
     public static final SuggestionProvider<CommandSourceStack> MY_GROUPS = SuggestionProviders.serverOnly((server, ctx, builder) -> {
         Entity e = ctx.getSource().entity();
-        if (e == null) return SuggestionContext.suggest(Order.groups().all().stream().filter(g -> !g.deleted).map(g -> g.name), builder);
+        if (e == null) return SuggestionContext.suggest(Order.groups().all().stream().filter(g -> !g.deleted && !g.secret).map(g -> g.name), builder);
         return SuggestionContext.suggest(Order.groups().visibleGroups(e.getUUID()).stream().map(g -> g.name), builder);
     });
     public static final SuggestionProvider<CommandSourceStack> ALL_GROUPS = SuggestionProviders.serverOnly((server, ctx, builder) ->
-        SuggestionContext.suggest(Order.groups().all().stream().filter(g -> !g.deleted).map(g -> g.name), builder));
+        SuggestionContext.suggest(Order.groups().all().stream().filter(g -> !g.deleted && !g.secret).map(g -> g.name), builder));
+    private static final SuggestionProvider<CommandSourceStack> COLORS = SuggestionProviders.serverOnly((server, ctx, builder) -> {
+        List<String> names = new java.util.ArrayList<>(Order.colorNames());
+        names.add("reset");
+        return SuggestionContext.suggest(names, builder);
+    });
     private static final SuggestionProvider<CommandSourceStack> INVITES = SuggestionProviders.serverOnly((server, ctx, builder) -> {
         Entity e = ctx.getSource().entity();
         if (e == null) return builder.buildFuture();
@@ -99,6 +104,16 @@ public final class GroupCommands {
                             }
                             return result(c, Order.groups().setBanner(me(c), group(c), net.algomc.order.menu.GroupBanners.encode(held)));
                         })))
+                .then(Commands.literal("color")
+                    .then(Commands.argument("group", StringArgument.word()).suggests(MY_GROUPS)
+                        .then(Commands.argument("color", StringArgument.word()).suggests(COLORS)
+                            .executes(c -> {
+                                String name = StringArgument.getString(c, "color").toLowerCase(java.util.Locale.ROOT);
+                                if (name.equals("reset") || name.equals("none")) return result(c, Order.groups().setColor(me(c), group(c), null));
+                                net.minecraft.ChatFormatting f = Order.colorByName(name);
+                                if (f == null) return fail(c, "Unknown colour " + name + ". Try gold, red, aqua, green...");
+                                return result(c, Order.groups().setColor(me(c), group(c), f.name().toLowerCase(java.util.Locale.ROOT)));
+                            }))))
                 .then(Commands.literal("delete")
                     .then(Commands.argument("group", StringArgument.word()).suggests(MY_GROUPS)
                         .executes(c -> fail(c, "This can't be undone. Run /group delete " + group(c).name + " confirm"))

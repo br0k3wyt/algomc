@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal
 title AlgoMC server
 cd /d "%~dp0"
 
@@ -8,19 +8,25 @@ set MIN_RAM=2G
 set MAX_RAM=4G
 
 rem ---- 1. Java 25 or newer is required for Minecraft 26.4
+rem Prefer an installed Temurin 25+ even if an older Java comes first on PATH.
 set JAVA=java
+for /d %%d in ("%ProgramFiles%\Eclipse Adoptium\jdk-25*" "%ProgramFiles%\Eclipse Adoptium\jdk-26*" "%ProgramFiles%\Eclipse Adoptium\jdk-27*") do (
+  if exist "%%~d\bin\java.exe" set "JAVA=%%~d\bin\java.exe"
+)
+if not "%JAVA%"=="java" goto checkjava
 where java >nul 2>nul
 if errorlevel 1 goto nojava
-set JVER=
-for /f "tokens=3" %%v in ('java -version 2^>^&1 ^| findstr /i "version" ^| findstr /v "Picked"') do set JVER=%%~v
-for /f "tokens=1 delims=." %%m in ("!JVER!") do set JMAJOR=%%m
-if "!JMAJOR!"=="" goto nojava
-if !JMAJOR! LSS 25 goto oldjava
+
+:checkjava
+"%JAVA%" -version 2> "%TEMP%\algomc-java-version.txt"
+findstr /r /c:"version \"2[5-9]" /c:"version \"[3-9][0-9]" "%TEMP%\algomc-java-version.txt" >nul
+if errorlevel 1 goto oldjava
 goto eula
 
 :oldjava
 echo.
-echo Your Java is version !JVER!, but Minecraft 26.4 needs Java 25 or newer.
+echo This Java is too old. Minecraft 26.4 needs Java 25 or newer. You have:
+type "%TEMP%\algomc-java-version.txt"
 goto offerjava
 
 :nojava

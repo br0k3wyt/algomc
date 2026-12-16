@@ -21,3 +21,4 @@ server/ops.json
 server/whitelist.json
 server/banned-*.json
 server/*.log
+clienttest/run/

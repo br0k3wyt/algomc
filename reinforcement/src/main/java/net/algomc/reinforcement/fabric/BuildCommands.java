@@ -37,16 +37,13 @@ public final class BuildCommands {
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("build")
             .executes(c -> setBuild(c, null))
-            .then(Commands.literal("enable").executes(c -> setBuild(c, true)))
-            .then(Commands.literal("disable").executes(c -> setBuild(c, false)))
             .then(Commands.literal("material")
                 .executes(BuildCommands::listMaterials)
                 .then(Commands.argument("material", StringArgument.word()).suggests(MATERIALS).executes(BuildCommands::setMaterial)))
             .then(Commands.literal("group")
                 .then(Commands.argument("group", StringArgument.word()).suggests(GroupCommands.MY_GROUPS).executes(BuildCommands::setGroup)))
             .then(Commands.literal("hand")
-                .then(Commands.literal("enable").executes(c -> setHand(c, true)))
-                .then(Commands.literal("disable").executes(c -> setHand(c, false)))
+                .executes(c -> setHand(c, !ReinforcementLogic.session(c.getSource().getPlayerOrException()).handMode))
                 .then(Commands.literal("confirm").executes(BuildCommands::confirmHand))
                 .then(Commands.literal("clear").executes(BuildCommands::clearHand)))
             .then(Commands.literal("bypass").executes(BuildCommands::toggleBypass))
@@ -126,7 +123,9 @@ public final class BuildCommands {
         ServerPlayer p = player(c);
         BuildSession s = ReinforcementLogic.session(p);
         s.bypass = !ReinforcementLogic.bypassOn(p);
-        p.sendSystemMessage(Msg.info("Bypass " + (s.bypass ? "on: you break your groups' reinforcements instantly." : "off: your own reinforcements take hits like anyone's.")));
+        p.sendSystemMessage(Msg.info("Bypass " + (s.bypass ? "on: you break your groups' reinforcements instantly." : "off: your own reinforcements take hits like anyone's.")
+            + " /build bypass again switches it back."));
+        Msg.actionBar(p, Msg.highlight("Bypass " + (s.bypass ? "on" : "off")));
         return 1;
     }
 
@@ -161,12 +160,8 @@ public final class BuildCommands {
                 p.sendSystemMessage(Msg.error("Choose a material first: /build material <material>"));
                 return 0;
             }
-            if (!p.getMainHandItem().isEmpty()) {
-                p.sendSystemMessage(Msg.error("Hand mode needs an empty hand."));
-                return 0;
-            }
             s.handMode = true;
-            p.sendSystemMessage(Msg.ok("Hand mode on. With an empty hand, click blocks to select them, then /build hand confirm."));
+            p.sendSystemMessage(Msg.ok("Hand mode on. With an empty hand, left-click blocks to select them, then /build hand confirm. /build hand again turns it off."));
         } else {
             s.handMode = false;
             s.selection.clear();

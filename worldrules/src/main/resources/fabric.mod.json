@@ -8,5 +8,5 @@
   "environment": "server",
   "entrypoints": { "main": ["net.algomc.worldrules.fabric.WorldRulesMod"] },
   "mixins": ["algomc-worldrules.mixins.json"],
-  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*", "algomc-reinforcement": "*", "algomc-combat": "*" }
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "polymer-core": "*", "algomc-core": "*", "algomc-reinforcement": "*", "algomc-combat": "*" }
 }

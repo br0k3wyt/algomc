@@ -19,7 +19,17 @@ class GroupManagerTest {
     }
 
     @Test
+    void noPersonalGroupsByDefault() {
+        GroupManager fresh = new GroupManager(new GroupData());
+        fresh.onJoin(alice, "Alice", 0);
+        assertTrue(fresh.groupsOf(alice).isEmpty());
+    }
+
+    @Test
     void personalGroupsAreCreatedAndProtected() {
+        GroupManager m = new GroupManager(new GroupData());
+        m.personalGroups = true;
+        m.onJoin(alice, "Alice", 0);
         Group g = m.personalGroup(alice);
         assertNotNull(g);
         assertTrue(g.personal);

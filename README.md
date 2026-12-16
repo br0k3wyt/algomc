@@ -53,7 +53,9 @@ hooks (`fabric` and `mixin` packages), so a later port to another platform only 
 GlobalNet also has snitches and plugs since Milestone 2.
 
 ### Order (groups)
-- Everyone gets a **personal group** named after them on first join. It's the default for reinforcing.
+- Nobody gets a group automatically: make one with `/group create <name>`. Reinforcing uses your chosen group (`/build group`), else your first group.
+  (`personalGroups` in `config/algomc/order.json` brings back an automatic group per player.)
+- **Group banners:** in `/group`, click the group's banner at the top and pick any banner from your inventory (or `/group banner <group>` holding one).
 - **`/group`** opens the menu: your groups, members, invites, permissions, sub-groups, alliances, rename, leave, delete.
 - Ranks: **Owner > Admin > Mod > Member**. Each permission can be toggled per rank in the menu. Owners always have everything.
 - **Hierarchy:** a group can sit inside another (towns in a nation). Mods and above of a parent group act in sub-groups
@@ -64,9 +66,11 @@ GlobalNet also has snitches and plugs since Milestone 2.
 ### Reinforcement
 - **Manual:** hold a material, **sneak and punch** a block. Same material on a damaged block repairs it to full and restarts maturing.
 - **`/build material <stone|copper|iron|diamond|netherite_scrap|...>`** picks the material (required first).
-- **`/build`** (or `/build enable|disable`) toggles build mode: every block you place is reinforced.
-- **`/build hand enable`** with an empty hand: click placed blocks to select them (capped by how much material you carry), then **`/build hand confirm`**.
-- `/build group <group>` picks which group you reinforce to; `/build bypass` toggles breaking your own blocks instantly; `/build info` toggles right-click info; `/build status`.
+- **`/build`** toggles build mode: every block you place is reinforced.
+- **`/build hand`** toggles hand mode: with an empty hand, left-click placed blocks to select them (capped by how much material you carry), then **`/build hand confirm`**.
+- **Sneak + punch** with an empty hand (or anything that isn't a material) shows the block's reinforcement, or "Not reinforced".
+- Hitting a reinforced block shows its health floating over it (only for players within 5 blocks) and "N hits left" on the action bar.
+- `/build group <group>` picks which group you reinforce to; `/build bypass` toggles breaking your own blocks instantly (on by default; the action bar says when it removes a reinforcement); `/build info` toggles right-click info; `/build status`.
 - Tiers: Stone 50 hits / 30 min, Copper 150 / 2 h, Iron 300 / 4 h, Diamond 1,000 / 8 h, Netherite scrap 2,000 / 24 h.
   Nether only: Nether brick 50, Gold 500, Gilded blackstone 1,000.
 - Reinforced chests, furnaces, barrels and other containers, and doors, trapdoors and fence gates, only open for permitted members.
@@ -92,7 +96,8 @@ GlobalNet also has snitches and plugs since Milestone 2.
 - Enchants: Efficiency I-III (with vanilla III-V strength), Sharpness I-III, Protection types max II, Piercing and Impaling single level,
   **no Unbreaking or Mending** (they do nothing and can't be applied).
 - Piercing crossbow arrows ignore 10% of armor; thrown Impaling tridents 10% (20% in water or rain); Impaling melee 10% in water or rain.
-- Strength +1 damage per level, Weakness -1 per level. Fire Resistance stops burning; fire and lava still hurt at 50%.
+- Strength +1 damage per level, Weakness -1 per level (potion tooltips show these values). Fire Resistance stops burning; fire and lava still hurt at 50%.
+  **Fire Resistance II** (glowstone in a brewing stand, also from enchanted golden apples and totems) is also immune to lava.
 - Harming arrows: 3 (I) or 4 (II) damage, dealt instead of the shot from a fully charged bow; 60% chance to fail from an undercharged bow.
   Arrows ignore invulnerability frames; arrows with the same effect within 1 s apply it once.
 - Golden apples stack to 16. End crystals and respawn anchors stack to 1, can't be placed on reinforced blocks, and share a 15 s placing cooldown.

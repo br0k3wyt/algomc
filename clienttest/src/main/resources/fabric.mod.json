@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-clienttest",
+  "version": "${version}",
+  "name": "AlgoMC client test (dev only)",
+  "environment": "client",
+  "entrypoints": { "client": ["net.algomc.clienttest.ClientTest"] },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*" }
+}

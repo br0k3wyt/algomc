@@ -22,6 +22,7 @@ import net.algomc.order.logic.Result;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /** The /group menu: everything about groups without memorising commands. */
@@ -51,7 +52,7 @@ public final class OrderMenus {
         for (int i = 0; i < per && page * per + i < groups.size(); i++) {
             Group g = groups.get(page * per + i);
             Rank r = m().effectiveRank(g, p.getUUID());
-            GuiElementBuilder b = new GuiElementBuilder(g.personal ? Items.PLAYER_HEAD : Items.BANNER.white())
+            GuiElementBuilder b = (g.personal ? new GuiElementBuilder(Items.PLAYER_HEAD) : bannerOf(g))
                 .setName(Component.literal(g.name).withStyle(ChatFormatting.YELLOW))
                 .hideDefaultTooltip()
                 .addLoreLine(lore("Your rank: " + r.display() + (g.members.containsKey(p.getUUID()) ? "" : " (through parent group)")))
@@ -95,7 +96,7 @@ public final class OrderMenus {
         for (Group g : invites) {
             if (slot >= 18) break;
             Rank r = g.invites.get(p.getUUID());
-            gui.setSlot(slot++, new GuiElementBuilder(Items.BANNER.white())
+            gui.setSlot(slot++, bannerOf(g)
                 .setName(Component.literal(g.name).withStyle(ChatFormatting.YELLOW))
                 .hideDefaultTooltip()
                 .addLoreLine(lore("Invited as " + r.display()))
@@ -120,12 +121,17 @@ public final class OrderMenus {
         Rank r = m().effectiveRank(g, p.getUUID());
         if (r == null) { openMain(p); return; }
         SimpleGui gui = MenuUtil.chest(p, 6, g.name);
-        GuiElementBuilder info = button(g.personal ? Items.PLAYER_HEAD : Items.BANNER.white(), g.name, ChatFormatting.YELLOW)
+        GuiElementBuilder info = (g.personal ? new GuiElementBuilder(Items.PLAYER_HEAD) : bannerOf(g))
+            .setName(Component.literal(g.name).withStyle(ChatFormatting.YELLOW)).hideDefaultTooltip()
             .addLoreLine(lore("Your rank: " + r.display()))
             .addLoreLine(lore("Owner: " + (g.owner() == null ? "none" : m().nameOf(g.owner()))))
             .addLoreLine(lore("Members: " + g.members.size()));
         Group parent = m().parent(g);
         if (parent != null) info.addLoreLine(lore("Part of " + parent.name));
+        if (!g.personal) {
+            info.addLoreLine(lore("Click to set the group's banner"));
+            info.setCallback(() -> openBannerPicker(p, g));
+        }
         gui.setSlot(4, info);
 
         gui.setSlot(19, button(Items.PLAYER_HEAD, "Members", ChatFormatting.GREEN)
@@ -318,6 +324,43 @@ public final class OrderMenus {
         gui.open();
     }
 
+    // ------------------------------------------------------------------ banner
+
+    /** A menu icon showing the group's banner (plain white if none is set). */
+    public static GuiElementBuilder bannerOf(Group g) {
+        ItemStack stack = GroupBanners.decode(g.banner);
+        return stack.isEmpty() ? new GuiElementBuilder(Items.BANNER.white()) : GuiElementBuilder.from(stack);
+    }
+
+    private static void openBannerPicker(ServerPlayer p, Group g) {
+        SimpleGui gui = MenuUtil.chest(p, 6, g.name + ": choose a banner");
+        var inv = p.getInventory();
+        int slot = 0;
+        for (int i = 0; i < inv.getContainerSize() && slot < 45; i++) {
+            ItemStack st = inv.getItem(i);
+            if (!st.is(net.minecraft.tags.ItemTags.BANNERS)) continue;
+            ItemStack copy = st.copyWithCount(1);
+            gui.setSlot(slot++, GuiElementBuilder.from(copy).addLoreLine(lore("Click: use this as " + g.name + "'s banner"))
+                .setCallback(() -> {
+                    show(p, m().setBanner(p.getUUID(), g, GroupBanners.encode(copy)));
+                    openGroup(p, g);
+                }));
+        }
+        if (slot == 0) {
+            gui.setSlot(22, button(Items.BARRIER, "No banners in your inventory", ChatFormatting.GRAY)
+                .addLoreLine(lore("Make or carry the banner you want, then come back")));
+        }
+        MenuUtil.fillBottom(gui);
+        gui.setSlot(45, button(Items.ARROW, "Back", ChatFormatting.WHITE).setCallback(() -> openGroup(p, g)));
+        gui.setSlot(49, button(Items.BANNER.white(), "Plain banner", ChatFormatting.WHITE)
+            .addLoreLine(lore("Reset to a plain white banner"))
+            .setCallback(() -> {
+                show(p, m().setBanner(p.getUUID(), g, null));
+                openGroup(p, g);
+            }));
+        gui.open();
+    }
+
     // ------------------------------------------------------------------ hierarchy
 
     private static void openSubgroups(ServerPlayer p, Group g) {
@@ -343,7 +386,7 @@ public final class OrderMenus {
         List<Group> kids = m().children(g);
         for (int i = 0; i < kids.size() && i < 27; i++) {
             Group k = kids.get(i);
-            gui.setSlot(9 + i, button(Items.BANNER.lightBlue(), k.name, ChatFormatting.AQUA)
+            gui.setSlot(9 + i, bannerOf(k).setName(Component.literal(k.name).withStyle(ChatFormatting.AQUA)).hideDefaultTooltip()
                 .addLoreLine(lore("Members: " + k.members.size()))
                 .addLoreLine(lore("Left-click: open"))
                 .addLoreLine(lore("Right-click: remove from " + g.name))

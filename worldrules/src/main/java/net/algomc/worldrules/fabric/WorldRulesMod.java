@@ -67,12 +67,22 @@ public final class WorldRulesMod implements ModInitializer {
     @Override
     public void onInitialize() {
         CONFIG = ConfigManager.register("worldrules", WorldRulesConfig.class, WorldRulesConfig::new);
+        ClientItemFixes.init();
 
         DefaultItemComponentEvents.MODIFY.register(ctx -> {
             WorldRulesConfig c = CONFIG.get();
             ctx.modify(Items.GOLDEN_APPLE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.goldenAppleStackSize));
             ctx.modify(Items.END_CRYSTAL, b -> b.set(DataComponents.MAX_STACK_SIZE, c.endCrystalStackSize));
             ctx.modify(Items.RESPAWN_ANCHOR, b -> b.set(DataComponents.MAX_STACK_SIZE, c.respawnAnchorStackSize));
+            if (c.gappleAndTotemFireResistanceII) {
+                // Enchanted golden apples and totems give Fire Resistance II.
+                var gapple = net.minecraft.world.item.component.Consumables.ENCHANTED_GOLDEN_APPLE;
+                ctx.modify(Items.ENCHANTED_GOLDEN_APPLE, b -> b.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(
+                    gapple.consumeSeconds(), gapple.animation(), gapple.sound(), gapple.hasConsumeParticles(), strongerFireResistance(gapple.onConsumeEffects()))));
+                var totem = net.minecraft.world.item.component.DeathProtection.TOTEM_OF_UNDYING;
+                ctx.modify(Items.TOTEM_OF_UNDYING, b -> b.set(DataComponents.DEATH_PROTECTION,
+                    new net.minecraft.world.item.component.DeathProtection(strongerFireResistance(totem.deathEffects()))));
+            }
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -148,6 +158,24 @@ public final class WorldRulesMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (++ticks % 20 == 0) enforceBorder(server);
         });
+    }
+
+    private static java.util.List<net.minecraft.world.item.consume_effects.ConsumeEffect> strongerFireResistance(
+            java.util.List<net.minecraft.world.item.consume_effects.ConsumeEffect> effects) {
+        java.util.List<net.minecraft.world.item.consume_effects.ConsumeEffect> out = new java.util.ArrayList<>();
+        for (var e : effects) {
+            if (e instanceof net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect apply) {
+                java.util.List<MobEffectInstance> list = new java.util.ArrayList<>();
+                for (MobEffectInstance m : apply.effects()) {
+                    list.add(m.getEffect() == MobEffects.FIRE_RESISTANCE && m.getAmplifier() < 1
+                        ? new MobEffectInstance(MobEffects.FIRE_RESISTANCE, m.getDuration(), 1, m.isAmbient(), m.isVisible(), m.showIcon()) : m);
+                }
+                out.add(new net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect(list, apply.probability()));
+            } else {
+                out.add(e);
+            }
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- settings

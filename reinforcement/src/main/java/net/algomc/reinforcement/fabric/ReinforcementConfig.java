@@ -25,6 +25,10 @@ public final class ReinforcementConfig {
 
     /** Points an explosion takes off each reinforced block it reaches (before the inactivity multiplier). */
     public double explosionDamage = 4.0;
+    /** How long the floating health text stays over a block after it's hit (0 = off). */
+    public int healthDisplaySeconds = 3;
+    /** Only players within this many blocks see the floating health text. */
+    public double healthDisplayRange = 5;
 
     public DamageModel.DecaySettings decay = new DamageModel.DecaySettings();
 

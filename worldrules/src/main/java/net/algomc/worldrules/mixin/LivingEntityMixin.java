@@ -41,7 +41,10 @@ public abstract class LivingEntityMixin {
     private boolean algomc$fireResistance(LivingEntity self, Holder<MobEffect> effect, Operation<Boolean> original, @Local(argsOnly = true) DamageSource source) {
         boolean has = original.call(self, effect);
         if (effect == MobEffects.FIRE_RESISTANCE && has) {
-            return source.is(DamageTypes.ON_FIRE);
+            if (source.is(DamageTypes.ON_FIRE)) return true;
+            // Fire Resistance II also makes you immune to lava.
+            var inst = self.getEffect(MobEffects.FIRE_RESISTANCE);
+            return source.is(DamageTypes.LAVA) && inst != null && inst.getAmplifier() >= 1;
         }
         return has;
     }

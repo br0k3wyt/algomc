@@ -39,6 +39,7 @@ public final class ReinforcementMod implements ModInitializer {
     public void onInitialize() {
         ReinforcementPermissions.init();
         CONFIG = ConfigManager.register("reinforcement", ReinforcementConfig.class, ReinforcementConfig::new);
+        HealthDisplays.init();
 
         ServerLifecycleEvents.SERVER_STARTED.register(s -> Reinforcements.clear());
         AlgoCore.registerSaver(() -> {
@@ -75,15 +76,19 @@ public final class ReinforcementMod implements ModInitializer {
         }
 
         // Manual reinforcement: sneak + punch while holding a reinforcement material.
+        Reinforcement r = Reinforcements.get(sl, pos);
         if (p.isShiftKeyDown()) {
             Tier tier = Reinforcements.tierForItem(held);
             if (tier != null) {
                 ReinforcementLogic.reinforce(p, sl, pos, tier, true);
                 return InteractionResult.FAIL;
             }
+            if (r == null) {
+                Msg.actionBar(p, Msg.info("Not reinforced."));
+                return InteractionResult.PASS;
+            }
         }
 
-        Reinforcement r = Reinforcements.get(sl, pos);
         if (r != null) Msg.actionBar(p, ReinforcementLogic.describe(p, r));
         return InteractionResult.PASS;
     }

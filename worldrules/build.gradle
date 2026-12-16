@@ -3,4 +3,6 @@ dependencies {
     implementation project(":order")
     implementation project(":reinforcement")
     implementation project(":combat")
+    compileOnly "eu.pb4:polymer-core:${rootProject.polymer_version}"
+    compileOnly "eu.pb4:polymer-common:${rootProject.polymer_version}"
 }

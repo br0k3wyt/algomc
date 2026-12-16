@@ -25,6 +25,9 @@ public final class Group {
     /** Per-permission override of which ranks (besides Owner) have it. Missing entries use the default. */
     public Map<String, Set<Rank>> permissions = new HashMap<>();
 
+    /** The group's banner (an item saved as JSON), or null for a plain white banner. */
+    public String banner;
+
     public Group() {}
 
     public Group(int id, String name, long now) {

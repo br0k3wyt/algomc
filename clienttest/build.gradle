@@ -1,0 +1,9 @@
+// Development only: drives a real Minecraft client against a test server and logs what a vanilla client sees.
+loom {
+    runs {
+        client {
+            programArgs "--username", "Tester", "--quickPlayMultiplayer", "localhost:25599"
+            vmArg "-Drenderpearl.vulkan.allowcpudevice=true"
+        }
+    }
+}

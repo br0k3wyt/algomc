@@ -25,6 +25,9 @@ public final class GroupManager {
     private boolean dirty;
     public int maxGroupsOwned = 50;
 
+    /** Give every player a group named after them on first join (off by default). */
+    public boolean personalGroups = false;
+
     public GroupManager(GroupData data) {
         load(data);
     }
@@ -201,7 +204,7 @@ public final class GroupManager {
         }
         p.name = name;
         touch(uuid, now);
-        ensurePersonalGroup(p, now);
+        if (personalGroups) ensurePersonalGroup(p, now);
         markDirty();
         return p;
     }
@@ -446,6 +449,14 @@ public final class GroupManager {
         byName.put(key(newName), g.id);
         markDirty();
         return Result.ok("Renamed " + old + " to " + newName + ".");
+    }
+
+    /** Sets the group's banner (saved item JSON, or null for plain). */
+    public Result setBanner(UUID actor, Group g, String bannerJson) {
+        if (!hasPermission(g, actor, PermissionRegistry.BANNER.id())) return Result.fail("You can't change " + g.name + "'s banner.");
+        g.banner = bannerJson;
+        markDirty();
+        return Result.ok(bannerJson == null ? g.name + "'s banner is plain again." : g.name + " has a new banner.");
     }
 
     public Result declareAlliance(UUID actor, Group g, Group other) {

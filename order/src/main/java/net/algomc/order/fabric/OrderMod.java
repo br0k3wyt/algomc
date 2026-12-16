@@ -29,12 +29,16 @@ public final class OrderMod implements ModInitializer {
     public void onInitialize() {
         PermissionRegistry.all(); // force Order's own permissions to register first
         CONFIG = ConfigManager.register("order", OrderConfig.class, OrderConfig::new);
-        CONFIG.onLoad(c -> Order.groups().maxGroupsOwned = c.maxGroupsOwned);
+        CONFIG.onLoad(c -> {
+            Order.groups().maxGroupsOwned = c.maxGroupsOwned;
+            Order.groups().personalGroups = c.personalGroups;
+        });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             GroupData data = JsonFiles.read(file(), GroupData.class, new GroupData());
             GroupManager m = new GroupManager(data);
             m.maxGroupsOwned = CONFIG.get().maxGroupsOwned;
+            m.personalGroups = CONFIG.get().personalGroups;
             Order.set(m);
         });
         AlgoCore.registerSaver(() -> {

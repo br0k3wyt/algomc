@@ -30,6 +30,8 @@ public final class WorldRulesConfig {
     public double weaknessDamagePerLevel = -1.0;
     /** Fire Resistance stops burning; fire, lava and hot floors deal this fraction of their damage. */
     public double fireResistanceFireDamageMultiplier = 0.5;
+    /** Enchanted golden apples and totems give Fire Resistance II (immune to lava). Needs a restart. */
+    public boolean gappleAndTotemFireResistanceII = true;
     public double harmingIDamage = 3.0;
     public double harmingIIDamage = 4.0;
     /** Chance a Harming arrow from a bow that isn't fully charged fails to apply Harming. */

@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 rootProject.name = 'algomc'
-include 'core', 'order', 'reinforcement', 'globalnet', 'combat', 'worldrules', 'banished', 'shops', 'selftest'
+include 'core', 'order', 'reinforcement', 'globalnet', 'combat', 'worldrules', 'banished', 'shops', 'selftest', 'clienttest'

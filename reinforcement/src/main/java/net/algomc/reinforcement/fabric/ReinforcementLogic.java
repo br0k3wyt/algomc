@@ -54,7 +54,13 @@ public final class ReinforcementLogic {
             }
             s.groupId = -1;
         }
-        return Order.groups().personalGroup(p.getUUID());
+        Group personal = Order.groups().personalGroup(p.getUUID());
+        if (personal != null) return personal;
+        // No group chosen: use the first group they can reinforce to.
+        for (Group g : Order.groups().groupsOf(p.getUUID())) {
+            if (!g.deleted && Order.hasPermission(g.id, p.getUUID(), ReinforcementPermissions.REINFORCE.id())) return g;
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- inventory helpers
@@ -106,7 +112,7 @@ public final class ReinforcementLogic {
         }
         Group target = targetGroup(p);
         if (target == null) {
-            if (feedback) Msg.actionBar(p, Msg.error("You have no group to reinforce to."));
+            if (feedback) Msg.actionBar(p, Msg.error("You're not in a group yet. Make one with /group create <name>."));
             return false;
         }
         long now = System.currentTimeMillis();
@@ -138,7 +144,28 @@ public final class ReinforcementLogic {
             if (feedback) Msg.actionBar(p, Msg.ok("Reinforced with " + tier.name + " for " + Order.group(groupId).name + "."));
         }
         level.playSound(null, pos, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.3f, 1.6f);
+        if (feedback) {
+            Reinforcement now2 = Reinforcements.get(level, pos);
+            if (now2 != null) HealthDisplays.show(level, pos, p, healthText(now2));
+        }
         return true;
+    }
+
+    /** "42/50" in a colour that goes from green to red as the block weakens. */
+    public static Component healthText(Reinforcement r) {
+        Tier t = Reinforcements.tier(r.tier);
+        int max = t == null ? Math.max(1, Math.round(r.health)) : t.hits;
+        double frac = r.health / max;
+        ChatFormatting color = frac > 0.66 ? ChatFormatting.GREEN : frac > 0.33 ? ChatFormatting.YELLOW : ChatFormatting.RED;
+        return Component.literal(fmt(Math.ceil(r.health * 10) / 10) + "/" + max).withStyle(color);
+    }
+
+    /** How many more breaks this player needs right now. */
+    public static int hitsLeft(Reinforcement r, long now) {
+        Tier t = Reinforcements.tier(r.tier);
+        if (t == null) return 1;
+        double dmg = DamageModel.damagePerBreak(r, t, now, Reinforcements.decayMultiplier(r.groupId, now), Reinforcements.config().immatureDamageMultiplier);
+        return dmg <= 0 ? Integer.MAX_VALUE : (int) Math.ceil(r.health / dmg - 1e-9);
     }
 
     // ---------------------------------------------------------------- info
@@ -187,10 +214,16 @@ public final class ReinforcementLogic {
         long now = System.currentTimeMillis();
         if (bypassOn(p) && Order.hasPermission(r.groupId, p.getUUID(), ReinforcementPermissions.BYPASS.id())) {
             Reinforcements.remove(level, pos);
+            boolean returned = false;
             if (t != null && level.getRandom().nextDouble() < DamageModel.returnChance(r, t)) {
                 Item item = Reinforcements.item(t);
-                if (item != null) Block.popResource(level, pos, new ItemStack(item));
+                if (item != null) {
+                    Block.popResource(level, pos, new ItemStack(item));
+                    returned = true;
+                }
             }
+            Msg.actionBar(p, Msg.highlight("Bypass: removed the " + (t == null ? r.tier : t.name) + " reinforcement"
+                + (returned ? ", material returned." : ", no material back.") + " (/build bypass to turn off)"));
             return true;
         }
         double decay = Reinforcements.decayMultiplier(r.groupId, now);
@@ -201,7 +234,9 @@ public final class ReinforcementLogic {
             return true;
         }
         Reinforcements.changed(level, pos);
-        Msg.actionBar(p, describe(p, r));
+        int left = hitsLeft(r, now);
+        Msg.actionBar(p, describe(p, r).append(Component.literal(" | " + left + (left == 1 ? " hit" : " hits") + " left").withStyle(ChatFormatting.RED)));
+        HealthDisplays.show(level, pos, p, healthText(r));
         level.playSound(null, pos, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 0.15f, 1.8f);
         return false;
     }
@@ -217,6 +252,7 @@ public final class ReinforcementLogic {
             return true;
         }
         Reinforcements.changed(level, pos);
+        if (level instanceof ServerLevel sl) HealthDisplays.show(sl, pos, null, healthText(r));
         return false;
     }
 }

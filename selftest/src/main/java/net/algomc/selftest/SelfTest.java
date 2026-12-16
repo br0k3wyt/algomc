@@ -82,8 +82,9 @@ public final class SelfTest implements ModInitializer {
         var groups = Order.groups();
         groups.onJoin(a.getUUID(), "Alice", now);
         groups.onJoin(b.getUUID(), "Bob", now);
-        check("personal group", groups.personalGroup(a.getUUID()) != null && groups.personalGroup(a.getUUID()).personal, "missing");
+        check("no automatic player-name group", groups.groupsOf(a.getUUID()).isEmpty(), "groups=" + groups.groupsOf(a.getUUID()).size());
         check("create group", groups.create(a.getUUID(), "Town", now).ok(), "create failed");
+        check("create second group", groups.create(a.getUUID(), "Home", now).ok(), "create failed");
         Group town = groups.byName("Town");
         check("invite", groups.invite(a.getUUID(), town, b.getUUID(), Rank.MEMBER).ok(), "invite failed");
         check("accept", groups.accept(b.getUUID(), town, now).ok(), "accept failed");
@@ -92,6 +93,7 @@ public final class SelfTest implements ModInitializer {
         // ---------------- Reinforcement: manual, damage, bypass
         BlockPos base = new BlockPos(8, level.getMinY() + 200, 8);
         level.getChunk(base);
+        level.setChunkForced(base.getX() >> 4, base.getZ() >> 4, true); // entity-ticking, like a chunk a player stands in
         BlockPos stonePos = base;
         level.setBlockAndUpdate(stonePos, Blocks.STONE.defaultBlockState());
         a.getInventory().clearContent();
@@ -99,13 +101,19 @@ public final class SelfTest implements ModInitializer {
         var stone = Reinforcements.tier("stone");
         check("reinforce", ReinforcementLogic.reinforce(a, level, stonePos, stone, false), "reinforce returned false");
         Reinforcement r = Reinforcements.get(level, stonePos);
-        check("reinforced to personal group", r != null && r.groupId == groups.personalGroup(a.getUUID()).id, "r=" + r);
+        check("reinforced to a group of theirs", r != null && groups.isMember(r.groupId, a.getUUID()), "r=" + r);
         check("material used", ReinforcementLogic.count(a, Items.STONE) == 63, "count=" + ReinforcementLogic.count(a, Items.STONE));
 
         boolean broke = b.gameMode.destroyBlock(stonePos);
         check("outsider break blocked", !broke && level.getBlockState(stonePos).is(Blocks.STONE), "broke=" + broke);
         float h = Reinforcements.get(level, stonePos).health;
         check("immature hit takes ~3", h < 50 && h >= 46.9, "health=" + h);
+        List<net.minecraft.world.entity.Display.TextDisplay> displays = new ArrayList<>();
+        var shown = net.algomc.reinforcement.fabric.HealthDisplays.shownAt(level, stonePos);
+        if (shown != null) displays.add(shown);
+        check("floating health text shown, 5 block range", displays.size() == 1 && displays.get(0).getText().getString().contains("/50")
+            && Math.abs(displays.get(0).getViewRange() * 64 - 5) < 0.01, "displays=" + displays.size()
+            + (displays.isEmpty() ? "" : " text=" + displays.get(0).getText().getString() + " range=" + displays.get(0).getViewRange()));
         int hits = 1;
         while (level.getBlockState(stonePos).is(Blocks.STONE) && hits < 200) {
             b.gameMode.destroyBlock(stonePos);
@@ -252,6 +260,32 @@ public final class SelfTest implements ModInitializer {
             && new ItemStack(Items.ENDER_PEARL).get(net.minecraft.core.component.DataComponents.USE_COOLDOWN).seconds() == 30f, "cooldown missing");
         var recipeKey = net.minecraft.resources.ResourceKey.create(Registries.RECIPE, net.minecraft.resources.Identifier.fromNamespaceAndPath("algomc", "bottled_essence"));
         check("bottled essence recipe loaded", server.getRecipeManager().byKey(recipeKey).isPresent(), "missing");
+
+        // ---------------- Fire Resistance II
+        var frKey = net.minecraft.resources.ResourceKey.create(Registries.RECIPE, net.minecraft.resources.Identifier.fromNamespaceAndPath("algomc", "potion_strong_fire_resistance"));
+        check("Fire Resistance II brewing recipe loaded", server.getRecipeManager().byKey(frKey).isPresent(), "missing");
+        var pig1 = new net.minecraft.world.entity.animal.pig.Pig(net.minecraft.world.entity.EntityTypes.PIG, level);
+        var pig2 = new net.minecraft.world.entity.animal.pig.Pig(net.minecraft.world.entity.EntityTypes.PIG, level);
+        for (var pig : new net.minecraft.world.entity.LivingEntity[] {pig1, pig2}) {
+            pig.snapTo(base.getX() + 0.5, base.getY() + 5, base.getZ() + 0.5, 0, 0);
+            level.addFreshEntity(pig);
+        }
+        pig1.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 600, 0));
+        pig2.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 600, 1));
+        float h1 = pig1.getHealth(), h2 = pig2.getHealth();
+        pig1.hurtServer(level, level.damageSources().lava(), 4f);
+        pig2.hurtServer(level, level.damageSources().lava(), 4f);
+        check("Fire Resistance I halves lava", Math.abs(h1 - pig1.getHealth() - 2f) < 0.01, "took " + (h1 - pig1.getHealth()));
+        check("Fire Resistance II ignores lava", pig2.getHealth() == h2, "took " + (h2 - pig2.getHealth()));
+        pig1.discard();
+        pig2.discard();
+        var gap = new ItemStack(Items.ENCHANTED_GOLDEN_APPLE).get(net.minecraft.core.component.DataComponents.CONSUMABLE);
+        boolean gapFr2 = gap.onConsumeEffects().stream().anyMatch(e -> e instanceof net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect ap
+            && ap.effects().stream().anyMatch(m -> m.getEffect() == MobEffects.FIRE_RESISTANCE && m.getAmplifier() == 1));
+        var tot = new ItemStack(Items.TOTEM_OF_UNDYING).get(net.minecraft.core.component.DataComponents.DEATH_PROTECTION);
+        boolean totFr2 = tot.deathEffects().stream().anyMatch(e -> e instanceof net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect ap
+            && ap.effects().stream().anyMatch(m -> m.getEffect() == MobEffects.FIRE_RESISTANCE && m.getAmplifier() == 1));
+        check("enchanted golden apple and totem give Fire Resistance II", gapFr2 && totFr2, "gapple=" + gapFr2 + " totem=" + totFr2);
 
         // ---------------- Snitches and plugs
         BlockPos snitchPos = base.north(12);

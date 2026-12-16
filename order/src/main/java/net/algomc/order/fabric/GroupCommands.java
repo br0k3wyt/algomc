@@ -89,6 +89,16 @@ public final class GroupCommands {
                     .then(Commands.argument("group", StringArgument.word()).suggests(MY_GROUPS)
                         .then(Commands.argument("name", StringArgument.word())
                             .executes(c -> result(c, Order.groups().rename(me(c), group(c), StringArgument.getString(c, "name")))))))
+                .then(Commands.literal("banner")
+                    .then(Commands.argument("group", StringArgument.word()).suggests(MY_GROUPS)
+                        .executes(c -> {
+                            var held = c.getSource().getPlayerOrException().getMainHandItem();
+                            if (!held.is(net.minecraft.tags.ItemTags.BANNERS)) {
+                                c.getSource().sendFailure(net.algomc.core.util.Msg.error("Hold the banner you want in your main hand."));
+                                return 0;
+                            }
+                            return result(c, Order.groups().setBanner(me(c), group(c), net.algomc.order.menu.GroupBanners.encode(held)));
+                        })))
                 .then(Commands.literal("delete")
                     .then(Commands.argument("group", StringArgument.word()).suggests(MY_GROUPS)
                         .executes(c -> fail(c, "This can't be undone. Run /group delete " + group(c).name + " confirm"))

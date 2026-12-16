@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:brewing",
+  "input": {
+    "item": "minecraft:potion",
+    "potion_contents": { "potions": "minecraft:fire_resistance" }
+  },
+  "reagent": { "item": "minecraft:glowstone_dust" },
+  "output": {
+    "id": "minecraft:potion",
+    "components": {
+      "minecraft:potion_contents": {
+        "custom_color": 16753920,
+        "custom_name": "fire_resistance",
+        "custom_effects": [ { "id": "minecraft:fire_resistance", "amplifier": 1, "duration": 1800 } ]
+      }
+    }
+  }
+}

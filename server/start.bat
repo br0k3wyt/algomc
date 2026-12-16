@@ -58,9 +58,12 @@ echo eula=true> eula.txt
 
 rem ---- 3. Run. The first start downloads Minecraft and libraries (needs internet, takes a minute).
 :run
+rem Turn on the local admin console (console.bat) with a random password.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\setup-rcon.ps1"
 echo.
 echo Starting the server. Type "stop" here to shut it down safely.
 echo Friends on your network join with the address shown by show-lan-address.bat
+echo To type commands from a separate window, run console.bat
 echo.
 "%JAVA%" -Xms%MIN_RAM% -Xmx%MAX_RAM% -jar fabric-server-launch.jar nogui
 echo.

@@ -15,6 +15,8 @@ Minecraft version both Fabric and Polymer support as of December 2026). Java **2
    - The first start downloads Minecraft itself (about a minute).
 3. When the window says `Done`, join from this PC at `localhost`.
 4. Type `op YourName` in the server window to make yourself an admin. Type `stop` to shut down safely.
+5. To type commands from a separate, tidy window, double-click **`console.bat`** while the server runs
+   (e.g. `whitelist add Name`, `whitelist off`, `op Name`, `list`, `algomc reload`). `exit` closes only the console.
 
 ### Joining from the laptop on the same network
 

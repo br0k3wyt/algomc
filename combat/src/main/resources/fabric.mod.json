@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-combat",
+  "version": "${version}",
+  "name": "AlgoMC Combat",
+  "description": "Combat tag, logout copies and /logout.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.combat.fabric.CombatMod"] },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*" }
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-core",
+  "version": "${version}",
+  "name": "AlgoMC Core",
+  "description": "Shared config, storage and events for the AlgoMC geopolitics server mods.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.core.AlgoCore"] },
+  "mixins": ["algomc-core.mixins.json"],
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "java": ">=25" }
+}

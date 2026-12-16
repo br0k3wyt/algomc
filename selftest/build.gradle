@@ -1,0 +1,8 @@
+dependencies {
+    implementation project(":core")
+    implementation project(":order")
+    implementation project(":reinforcement")
+    implementation project(":combat")
+    implementation project(":globalnet")
+    implementation project(":worldrules")
+}

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-reinforcement",
+  "version": "${version}",
+  "name": "AlgoMC Reinforcement",
+  "description": "Manual and /build reinforcement, tiers, maturing, locked containers, hopper rules and inactivity decay.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.reinforcement.fabric.ReinforcementMod"] },
+  "mixins": ["algomc-reinforcement.mixins.json"],
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*", "algomc-order": "*" }
+}

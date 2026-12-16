@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-globalnet",
+  "version": "${version}",
+  "name": "GlobalNet",
+  "description": "Chat channels: Notices, Admin, Global, Local and group chat with local overhearing and muting.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.globalnet.fabric.GlobalNetMod"] },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*", "algomc-order": "*" }
+}

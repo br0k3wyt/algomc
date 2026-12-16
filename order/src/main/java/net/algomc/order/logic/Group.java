@@ -1,0 +1,49 @@
+package net.algomc.order.logic;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/** A player group. Plain data; all rules live in {@link GroupManager}. */
+public final class Group {
+    public int id;
+    public String name;
+    public Integer parentId;
+    public boolean personal;
+    public long createdAt;
+    public boolean deleted;
+    public long deletedAt;
+    /** Last time any member was online while the group existed (kept so deleted/inactive groups can be judged). */
+    public long lastActivity;
+    public Map<UUID, Rank> members = new LinkedHashMap<>();
+    public Map<UUID, Rank> invites = new LinkedHashMap<>();
+    /** Groups this group has declared an alliance with. An alliance is mutual when both sides declared it. */
+    public Set<Integer> allianceDeclarations = new LinkedHashSet<>();
+    /** Per-permission override of which ranks (besides Owner) have it. Missing entries use the default. */
+    public Map<String, Set<Rank>> permissions = new HashMap<>();
+
+    public Group() {}
+
+    public Group(int id, String name, long now) {
+        this.id = id;
+        this.name = name;
+        this.createdAt = now;
+        this.lastActivity = now;
+    }
+
+    public UUID owner() {
+        for (Map.Entry<UUID, Rank> e : members.entrySet()) {
+            if (e.getValue() == Rank.OWNER) {
+                return e.getKey();
+            }
+        }
+        return null;
+    }
+
+    public Rank rankOf(UUID player) {
+        return members.get(player);
+    }
+}

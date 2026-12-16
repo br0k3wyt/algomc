@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-order",
+  "version": "${version}",
+  "name": "Order",
+  "description": "Groups, ranks, permissions, hierarchy and alliances. The permission backbone for every AlgoMC system.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.order.fabric.OrderMod"] },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*" }
+}

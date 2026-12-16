@@ -1,0 +1,4 @@
+dependencies {
+    implementation project(':core')
+    implementation include("eu.pb4:sgui:${rootProject.sgui_version}")
+}

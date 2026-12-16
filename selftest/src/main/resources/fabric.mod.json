@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-selftest",
+  "version": "${version}",
+  "name": "AlgoMC self-test (development only)",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.selftest.SelfTest"] },
+  "depends": { "algomc-worldrules": "*", "algomc-globalnet": "*" }
+}

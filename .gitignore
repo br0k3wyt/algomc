@@ -1,0 +1,23 @@
+.gradle/
+build/
+*/build/
+run/
+.idea/
+*.iml
+out/
+dist/
+server/.cache/
+# Server runtime files (everything the server generates when it runs)
+server/world/
+server/logs/
+server/libraries/
+server/versions/
+server/.fabric/
+server/crash-reports/
+server/config/
+server/eula.txt
+server/usercache.json
+server/ops.json
+server/whitelist.json
+server/banned-*.json
+server/*.log

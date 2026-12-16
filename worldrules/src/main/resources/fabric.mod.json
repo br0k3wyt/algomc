@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-worldrules",
+  "version": "${version}",
+  "name": "AlgoMC World Rules",
+  "description": "Vanilla rule changes: enchant caps, potions, arrows, gliders, explosives, raids, portals, random spawn and a round world border.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.worldrules.fabric.WorldRulesMod"] },
+  "mixins": ["algomc-worldrules.mixins.json"],
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*", "algomc-reinforcement": "*", "algomc-combat": "*" }
+}

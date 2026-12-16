@@ -78,11 +78,14 @@ public final class Reinforcements {
     public static void put(Level level, BlockPos pos, Reinforcement r) {
         BlockPos c = canonical(level, pos, level.getBlockState(pos));
         store(level).put(c.getX(), c.getY(), c.getZ(), r, System.currentTimeMillis());
+        ReinforcementEvents.ADDED.invoker().onChange(level, c, r);
     }
 
     public static Reinforcement remove(Level level, BlockPos pos) {
         BlockPos c = canonical(level, pos, level.getBlockState(pos));
-        return store(level).remove(c.getX(), c.getY(), c.getZ(), System.currentTimeMillis());
+        Reinforcement r = store(level).remove(c.getX(), c.getY(), c.getZ(), System.currentTimeMillis());
+        if (r != null) ReinforcementEvents.REMOVED.invoker().onChange(level, c, r);
+        return r;
     }
 
     public static void changed(Level level, BlockPos pos) {

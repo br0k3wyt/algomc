@@ -9,7 +9,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-for %%m in (core order reinforcement globalnet combat worldrules) do (
+for %%m in (core order reinforcement globalnet combat worldrules banished shops) do (
   del /q "server\mods\algomc-%%m-*.jar" 2>nul
   copy /y "%%m\build\libs\algomc-%%m-*.jar" "server\mods\" >nul
 )

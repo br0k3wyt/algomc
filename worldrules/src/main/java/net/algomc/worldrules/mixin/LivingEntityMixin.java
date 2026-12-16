@@ -21,6 +21,12 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
+    /** Mobs drop no experience. Players still drop theirs. */
+    @org.spongepowered.asm.mixin.injection.Inject(method = "dropExperience", at = @At("HEAD"), cancellable = true)
+    private void algomc$noMobXp(ServerLevel level, net.minecraft.world.entity.Entity killer, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (WorldRulesMod.cfg().mobsDropNoXp && !((Object) this instanceof net.minecraft.world.entity.player.Player)) ci.cancel();
+    }
+
     /** Armor piercing from Piercing and Impaling. */
     @ModifyArg(method = "getDamageAfterArmorAbsorb", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/damagesource/CombatRules;getDamageAfterAbsorb(Lnet/minecraft/world/entity/LivingEntity;FLnet/minecraft/world/damagesource/DamageSource;FF)F"), index = 3)

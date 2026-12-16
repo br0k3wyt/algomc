@@ -99,7 +99,7 @@ public final class WorldRulesMod implements ModInitializer {
             }
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
-            if (!alive && cfg().randomSpawnOnDeath && newPlayer.getRespawnConfig() == null && newPlayer.level().dimension() == Level.OVERWORLD) {
+            if (!alive && cfg().randomSpawnOnDeath && !skipRandomRespawn.test(newPlayer) && newPlayer.getRespawnConfig() == null && newPlayer.level().dimension() == Level.OVERWORLD) {
                 randomSpawn(newPlayer, "You have no bed, so you wake up somewhere random.");
             }
         });
@@ -252,7 +252,10 @@ public final class WorldRulesMod implements ModInitializer {
 
     private static final Random RANDOM = new Random();
 
-    static void randomSpawn(ServerPlayer p, String message) {
+    /** Other mods (Banished) can keep a player from being moved to a random overworld spot on respawn. */
+    public static java.util.function.Predicate<ServerPlayer> skipRandomRespawn = p -> false;
+
+    public static void randomSpawn(ServerPlayer p, String message) {
         MinecraftServer server = p.level().getServer();
         ServerLevel level = server.overworld();
         WorldRulesConfig c = cfg();

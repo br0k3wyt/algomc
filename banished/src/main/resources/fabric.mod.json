@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-banished",
+  "version": "${version}",
+  "name": "AlgoMC Banished",
+  "description": "Prison pearls, Player Essence and the Nether prison.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.banished.fabric.BanishedMod"] },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "polymer-core": "*",
+               "algomc-core": "*", "algomc-combat": "*", "algomc-worldrules": "*" }
+}

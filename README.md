@@ -1,4 +1,4 @@
-# AlgoMC: geopolitics server (Milestone 1)
+# AlgoMC: geopolitics server (Milestone 2)
 
 Server-side Fabric mods for an original, medieval geopolitics server inspired by the Civ genre.
 Players join with a plain vanilla client. Design source: `design/design-doc.md` in the project files (v0.8).
@@ -47,6 +47,10 @@ hooks (`fabric` and `mixin` packages), so a later port to another platform only 
 | `algomc-globalnet` (GlobalNet) | Chat channels and muting |
 | `algomc-combat` | Combat tag, logout copies, `/logout` |
 | `algomc-worldrules` | Vanilla rule changes, random spawn, round world border |
+| `algomc-banished` (Banished) | Prison pearls, Player Essence, the Nether prison (Milestone 2) |
+| `algomc-shops` | Chest shops (Milestone 2) |
+
+GlobalNet also has snitches and plugs since Milestone 2.
 
 ### Order (groups)
 - Everyone gets a **personal group** named after them on first join. It's the default for reinforcing.
@@ -100,8 +104,50 @@ hooks (`fabric` and `mixin` packages), so a later port to another platform only 
 - First join (and respawning with no bed) puts you at a random surface spot within the map, at least a chunk away from any
   reinforced block and never on someone else's spawn point. The overworld is a circle of radius 30,000; the Nether 20,000.
 
+## What's new in Milestone 2
+
+### Banished (pearls)
+- Killing a player while you carry an **ender pearl** banishes them. The pearl goes to the most recent attacker (last 30 s) who has one,
+  and that ender pearl becomes **"Name's Pearl"** (an eye of ender with a glint that can't stack and does nothing when used).
+  Falls, lava and the like within 30 s of a player hit count. Killing someone's logout copy counts too. Only the killer and prisoner are told.
+- The prisoner wakes up at a random spot in the **Nether** with an empty inventory. Dying there respawns them in the Nether (respawn anchors work).
+- **`/banished`** (prisoner): who banished you, time served, essence left, and exactly where the pearl is (held by whom and whether they're online, a chest, the ground, an item frame).
+- **Essence clock:** a new pearl holds 2 days. It drains 2 essence a day, 3 from day 21, then +1 every 12 days. It holds at most 21 days' worth.
+  Time only counts while the server runs. At zero the prisoner is free.
+- **`/banished gold <days>`** (prisoner, in the Nether): 8 gold ingots per day off the pearl's cap, down to 5 days.
+- **Player Essence:** you earn 1 every 8 hours (max 3 waiting). **`/essence`** shows it, **`/essence claim`** gives the items.
+  Each one spoils 7 days after claiming and turns into experience. Banished players earn none.
+  Essence + a glass bottle crafts **Bottled Essence**, which never spoils but can't be fed to pearls.
+- **Feeding a pearl:** right-click an enchanting table and choose **Pearl**, put the pearl in the middle and 1 to 4 essence beside it, press the button.
+  Essence past the cap stays in the slots. (Choose **Enchanting** for the normal table.)
+- **Freedom:** when the essence runs out or the pearl is destroyed (fire, lava, cactus, the void, despawning, leaving the world border).
+  Everyone hears a wither spawn and nobody is told who. The prisoner's Nether items drop where they stand, they wake up at a random overworld spot,
+  and their old bed works again. Freed while offline: it happens when they next log in. A dropped pearl keeps its chunk loaded.
+- Ender pearls have a 30 s cooldown.
+- Admin: `/banished list`, `/banished info <player>`, `/banished free <player>`, `/banished setessence <player> <n>`.
+
+### Snitches and plugs (GlobalNet)
+- A **snitch** is a reinforced **note block**. It watches 11 blocks in every direction and logs non-members entering, logging in and out,
+  breaking, placing, opening containers and killing villagers or animals. Entries, logins, logouts, breaks and kills alert online group members.
+- A **plug** is a reinforced **jukebox** (it costs a diamond). It overhears chat said within 8 blocks by anyone outside its group,
+  including group chat said nearby, and passes it on to online members.
+- `/snitch` (help), `/snitch list`, `/snitch log [page]` (look at it), `/snitch name <name>`, `/snitch clear`.
+  New group permissions: Snitch alerts, Snitch logs, Plug listening (Members) and Manage snitches (Mods).
+- The block types and ranges are in `config/algomc/snitches.json`.
+
+### Chest shops
+- **`/chestshop on sell <amount> <price>`** (or `buy`, and add `blocks` to price in diamond blocks), then hold the item and **left-click your reinforced chest**.
+  You need a sign in your inventory; it's placed on the chest's front showing owner, item, `amount - price <>` (`[]` = diamond blocks), and Selling/Buying.
+  The price line is green while the shop can trade and red when it's out of stock or diamonds.
+- **Right-click the sign** to trade. Payment comes straight from your inventory; a full inventory or chest refuses the trade.
+  **Sneak + left-click** the sign to see the exact item (hover it in chat).
+- Breaking the sign drops nothing and ends the shop; the chest stays locked. The owner can make it a shop again the same way.
+
+### Other rules
+- Mobs drop no experience.
+
 ### Left for later milestones or open in the design
-Bastions, city bastions, Blazing Conduit, snitches, plugs, the Discord bot, Banished/pearls, villagers, livestock, armor rework, chest shops, meteors.
+Bastions, city bastions, Blazing Conduit, the Discord bot (snitch and plug alerts are in game only for now), villagers, livestock, armor rework, meteors.
 TNT duplication fixes and endermen/wither block protection aren't in yet. Chat history isn't signed (vanilla chat reporting is off by design).
 
 ## Building from source

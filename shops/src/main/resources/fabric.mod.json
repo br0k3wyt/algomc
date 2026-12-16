@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "algomc-shops",
+  "version": "${version}",
+  "name": "AlgoMC Chest Shops",
+  "description": "Offline trade from reinforced chests, paid in diamonds.",
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": { "main": ["net.algomc.shops.fabric.ShopsMod"] },
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "~26.4", "fabric-api": "*", "algomc-core": "*", "algomc-order": "*", "algomc-reinforcement": "*" }
+}

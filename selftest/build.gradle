@@ -5,4 +5,8 @@ dependencies {
     implementation project(":combat")
     implementation project(":globalnet")
     implementation project(":worldrules")
+    implementation project(":banished")
+    implementation project(":shops")
+    compileOnly "eu.pb4:polymer-core:${rootProject.polymer_version}"
+    compileOnly "eu.pb4:polymer-common:${rootProject.polymer_version}"
 }

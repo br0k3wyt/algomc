@@ -74,6 +74,7 @@ public final class GlobalNetMod implements ModInitializer {
     @Override
     public void onInitialize() {
         CONFIG = ConfigManager.register("chat", ChatConfig.class, ChatConfig::new);
+        net.algomc.globalnet.snitch.Snitches.init();
         ServerLifecycleEvents.SERVER_STARTED.register(s -> {
             profiles = JsonFiles.read(file(), new TypeToken<Map<UUID, ChatProfile>>() {}.getType(), new HashMap<>());
             dirty = false;

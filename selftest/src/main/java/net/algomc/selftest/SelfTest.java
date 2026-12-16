@@ -189,5 +189,127 @@ public final class SelfTest implements ModInitializer {
         check("no nether portals", portal.isEmpty(), "portal found");
         int cramming = level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MAX_ENTITY_CRAMMING);
         check("entity cramming 8", cramming == 8, "cramming=" + cramming);
+
+        milestone2(server, level, a, b, c, town, base, stone);
+    }
+
+    private void milestone2(MinecraftServer server, ServerLevel level, FakePlayer a, FakePlayer b, FakePlayer c, Group town, BlockPos base,
+                            net.algomc.reinforcement.logic.Tier stone) {
+        // ---------------- Banished
+        var data = net.algomc.banished.fabric.BanishedMod.data();
+        java.util.Map<UUID, net.minecraft.server.level.ServerPlayer> fakes = java.util.Map.of(a.getUUID(), a, b.getUUID(), b, c.getUUID(), c);
+        net.algomc.banished.fabric.BanishedMod.playerLookup = (srv, id) -> fakes.get(id);
+        a.getInventory().clearContent();
+        a.getInventory().add(new ItemStack(Items.ENDER_PEARL, 2));
+        c.getInventory().clearContent();
+        net.algomc.banished.fabric.BanishedMod.recordDamage(c.getUUID(), b.getUUID()); // Bob hit first but has no pearl
+        net.algomc.banished.fabric.BanishedMod.recordDamage(c.getUUID(), a.getUUID());
+        net.algomc.banished.fabric.BanishedMod.tryBanish(server, c.getUUID(), "Carol", null);
+        var pr = data.prisoners.get(c.getUUID());
+        check("kill with ender pearl banishes", pr != null && !pr.freed, "no prisoner");
+        int pearlsLeft = a.getInventory().countItem(Items.ENDER_PEARL);
+        boolean hasPearl = false;
+        for (int i = 0; i < a.getInventory().getContainerSize(); i++) {
+            if (pr != null && pr.pearlId.equals(net.algomc.banished.fabric.BanishedItems.pearlId(a.getInventory().getItem(i)))) hasPearl = true;
+        }
+        check("killer holds the pearl, one ender pearl used", hasPearl && pearlsLeft == 1, "hasPearl=" + hasPearl + " enderPearls=" + pearlsLeft);
+        check("pearl starts with 2 days", pr != null && Math.abs(pr.essence - 4) < 1e-9, "essence=" + (pr == null ? -1 : pr.essence));
+        net.algomc.banished.fabric.BanishedMod.tryBanish(server, c.getUUID(), "Carol", null);
+        check("can't be banished twice", data.prisoners.size() == 1, "prisoners=" + data.prisoners.size());
+
+        c.getInventory().add(new ItemStack(Items.DIRT, 5));
+        net.algomc.banished.fabric.BanishedMod.sendToPrison(c, pr);
+        check("prisoner sent to the Nether with nothing", c.level().dimension() == Level.NETHER && c.getInventory().isEmpty(),
+            "dim=" + c.level().dimension() + " empty=" + c.getInventory().isEmpty());
+
+        // Feeding essence at the enchanting table screen.
+        var box = new net.minecraft.world.SimpleContainer(5);
+        int pearlSlot = -1;
+        for (int i = 0; i < a.getInventory().getContainerSize(); i++) {
+            if (net.algomc.banished.fabric.BanishedItems.pearlId(a.getInventory().getItem(i)) != null) pearlSlot = i;
+        }
+        box.setItem(0, a.getInventory().getItem(pearlSlot).copy());
+        box.setItem(1, net.algomc.banished.fabric.BanishedItems.makeEssence(3, System.currentTimeMillis(), net.algomc.banished.fabric.BanishedMod.cfg()));
+        box.setItem(2, net.algomc.banished.fabric.BanishedItems.makeEssence(2, System.currentTimeMillis() - 8L * 86_400_000L, net.algomc.banished.fabric.BanishedMod.cfg()));
+        net.algomc.banished.fabric.PearlMenus.feed(a, box);
+        check("feeding adds fresh essence only", Math.abs(pr.essence - 7) < 1e-6 && box.getItem(1).isEmpty() && box.getItem(2).getCount() == 2,
+            "essence=" + pr.essence + " fresh=" + box.getItem(1).getCount() + " spoiled=" + box.getItem(2).getCount());
+        pr.essence = 41.5;
+        box.setItem(1, net.algomc.banished.fabric.BanishedItems.makeEssence(3, System.currentTimeMillis(), net.algomc.banished.fabric.BanishedMod.cfg()));
+        net.algomc.banished.fabric.PearlMenus.feed(a, box);
+        check("essence past the cap stays in the slot", Math.abs(pr.essence - 41.5) < 1e-6 && box.getItem(1).getCount() == 3, "essence=" + pr.essence);
+
+        // Destroying the pearl frees the prisoner.
+        ItemStack pearlStack = a.getInventory().getItem(pearlSlot).copy();
+        a.getInventory().setItem(pearlSlot, ItemStack.EMPTY);
+        var drop = new net.minecraft.world.entity.item.ItemEntity(level, base.getX() + 0.5, base.getY() + 3, base.getZ() + 0.5, pearlStack);
+        level.addFreshEntity(drop);
+        drop.hurtServer(level, level.damageSources().lava(), 20f);
+        check("burning the pearl frees the prisoner", !data.prisoners.containsKey(c.getUUID()) && c.level().dimension() == Level.OVERWORLD,
+            "record=" + data.prisoners.containsKey(c.getUUID()) + " dim=" + c.level().dimension());
+
+        check("ender pearl cooldown 30s", new ItemStack(Items.ENDER_PEARL).get(net.minecraft.core.component.DataComponents.USE_COOLDOWN) != null
+            && new ItemStack(Items.ENDER_PEARL).get(net.minecraft.core.component.DataComponents.USE_COOLDOWN).seconds() == 30f, "cooldown missing");
+        var recipeKey = net.minecraft.resources.ResourceKey.create(Registries.RECIPE, net.minecraft.resources.Identifier.fromNamespaceAndPath("algomc", "bottled_essence"));
+        check("bottled essence recipe loaded", server.getRecipeManager().byKey(recipeKey).isPresent(), "missing");
+
+        // ---------------- Snitches and plugs
+        BlockPos snitchPos = base.north(12);
+        level.setBlockAndUpdate(snitchPos, Blocks.NOTE_BLOCK.defaultBlockState());
+        a.getInventory().add(new ItemStack(Items.STONE, 16));
+        ReinforcementLogic.session(a).groupId = town.id;
+        ReinforcementLogic.reinforce(a, level, snitchPos, stone, false);
+        var snitch = net.algomc.globalnet.snitch.Snitches.at(level, snitchPos);
+        check("reinforced note block is a snitch", snitch != null && snitch.type == net.algomc.globalnet.logic.Snitch.Type.SNITCH, "snitch=" + snitch);
+        BlockPos near = snitchPos.east(3);
+        level.setBlockAndUpdate(near, Blocks.DIRT.defaultBlockState());
+        net.algomc.core.event.BlockPlacedCallback.EVENT.invoker().onPlaced(level, c, near, Blocks.DIRT.defaultBlockState(), new ItemStack(Items.DIRT));
+        net.algomc.core.event.BlockPlacedCallback.EVENT.invoker().onPlaced(level, b, near, Blocks.DIRT.defaultBlockState(), new ItemStack(Items.DIRT));
+        check("snitch logs an outsider, not a member", snitch != null && snitch.log.size() == 1 && snitch.log.get(0).player().equals("Carol"),
+            "log=" + (snitch == null ? null : snitch.log));
+
+        BlockPos plugPos = base.north(30);
+        level.setBlockAndUpdate(plugPos, Blocks.JUKEBOX.defaultBlockState());
+        ReinforcementLogic.reinforce(a, level, plugPos, stone, false);
+        var plug = net.algomc.globalnet.snitch.Snitches.at(level, plugPos);
+        c.teleportTo(level, plugPos.getX() + 3.5, plugPos.getY(), plugPos.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+        net.algomc.globalnet.fabric.LocalSpeechCallback.EVENT.invoker().onSpeech(c, net.algomc.globalnet.logic.Channel.LOCAL, -1, "meet at dawn");
+        b.teleportTo(level, plugPos.getX() + 2.5, plugPos.getY(), plugPos.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+        net.algomc.globalnet.fabric.LocalSpeechCallback.EVENT.invoker().onSpeech(b, net.algomc.globalnet.logic.Channel.LOCAL, -1, "member talk");
+        check("plug overhears outsiders only", plug != null && plug.log.size() == 1 && plug.log.get(0).detail().equals("meet at dawn"),
+            "log=" + (plug == null ? null : plug.log));
+        a.gameMode.destroyBlock(snitchPos);
+        check("breaking the snitch removes it", net.algomc.globalnet.snitch.Snitches.at(level, snitchPos) == null, "still there");
+
+        // ---------------- Chest shops
+        BlockPos shopPos = base.south(12);
+        level.setBlockAndUpdate(shopPos, Blocks.CHEST.defaultBlockState().setValue(net.minecraft.world.level.block.ChestBlock.FACING, Direction.SOUTH));
+        level.setBlockAndUpdate(shopPos.south(), Blocks.AIR.defaultBlockState());
+        ReinforcementLogic.reinforce(a, level, shopPos, stone, false);
+        var shopChest = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(shopPos);
+        shopChest.setItem(0, new ItemStack(Items.BREAD, 30));
+        a.getInventory().add(new ItemStack(Items.OAK_SIGN, 1));
+        a.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 1));
+        net.algomc.shops.fabric.ShopsMod.startSetup(a.getUUID(), true, 12, 1, false);
+        net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.invoker().interact(a, level, InteractionHand.MAIN_HAND, shopPos, Direction.UP);
+        BlockPos signPos = shopPos.south();
+        check("shop made with a sign in front", net.algomc.shops.fabric.ShopsMod.isShopSign(level, signPos)
+            && level.getBlockState(signPos).getBlock() instanceof net.minecraft.world.level.block.WallSignBlock
+            && a.getInventory().countItem(Items.OAK_SIGN) == 0, "state=" + level.getBlockState(signPos));
+        c.getInventory().clearContent();
+        c.getInventory().add(new ItemStack(Items.DIAMOND, 2));
+        BlockHitResult signHit = new BlockHitResult(Vec3.atCenterOf(signPos), Direction.SOUTH, signPos, false);
+        UseBlockCallback.EVENT.invoker().interact(c, level, InteractionHand.MAIN_HAND, signHit);
+        check("buying from the shop", c.getInventory().countItem(Items.BREAD) == 12 && c.getInventory().countItem(Items.DIAMOND) == 1
+            && shopChest.countItem(Items.BREAD) == 18 && shopChest.countItem(Items.DIAMOND) == 1,
+            "bread=" + c.getInventory().countItem(Items.BREAD) + " diamonds=" + c.getInventory().countItem(Items.DIAMOND) + " chest bread=" + shopChest.countItem(Items.BREAD));
+        c.getInventory().clearContent();
+        UseBlockCallback.EVENT.invoker().interact(c, level, InteractionHand.MAIN_HAND, signHit);
+        check("no diamonds, no trade", c.getInventory().countItem(Items.BREAD) == 0 && shopChest.countItem(Items.BREAD) == 18, "traded anyway");
+        boolean signBroke = c.gameMode.destroyBlock(signPos);
+        var drops = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(signPos).inflate(2),
+            e -> e.getItem().is(Items.OAK_SIGN));
+        check("breaking the shop sign drops nothing and ends the shop", !net.algomc.shops.fabric.ShopsMod.isShopSign(level, signPos)
+            && level.getBlockState(signPos).isAir() && drops.isEmpty(), "broke=" + signBroke + " drops=" + drops.size());
     }
 }

@@ -1,0 +1,10 @@
+dependencies {
+    implementation project(':core')
+    implementation project(':combat')
+    implementation project(':worldrules')
+    implementation project(':reinforcement')
+    implementation project(':order')
+    compileOnly "eu.pb4:polymer-core:${rootProject.polymer_version}"
+    compileOnly "eu.pb4:polymer-common:${rootProject.polymer_version}"
+    implementation include("eu.pb4:sgui:${rootProject.sgui_version}")
+}

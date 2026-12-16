@@ -165,9 +165,13 @@ public final class LogoutCopies {
         BY_ENTITY.clear();
     }
 
+    /** The player a living copy stands in for, or null. */
+    public static UUID ownerOf(Entity e) {
+        return BY_ENTITY.get(e.getUUID());
+    }
+
     static boolean isActive(Entity e) {
         return BY_ENTITY.containsKey(e.getUUID());
     }
 
-    static void unused(MinecraftServer s) {}
 }

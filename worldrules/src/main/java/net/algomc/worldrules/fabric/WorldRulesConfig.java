@@ -19,6 +19,8 @@ public final class WorldRulesConfig {
     public boolean endClosed = true;
     public boolean noEnderChestsOrShulkers = true;
     public boolean eggsNeverHatch = true;
+    /** Mobs drop no experience when killed. */
+    public boolean mobsDropNoXp = true;
 
     // Raids
     public int raidCooldownHours = 48;

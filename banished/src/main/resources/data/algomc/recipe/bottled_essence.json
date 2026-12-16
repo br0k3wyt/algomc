@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": ["algomc:player_essence", "minecraft:glass_bottle"],
+  "result": { "id": "algomc:bottled_essence", "count": 1 }
+}

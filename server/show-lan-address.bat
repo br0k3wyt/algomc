@@ -1,14 +1,14 @@
 @echo off
 title AlgoMC LAN address
 echo.
-echo Other computers on your home network can join this server at:
+echo Other computers on your home network can join this server.
+echo Look for the "IPv4 Address" lines below (usually the one starting with 192.168.):
 echo.
-for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do (
-  for /f "tokens=* delims= " %%b in ("%%a") do echo     %%b:25565
-)
+ipconfig > "%TEMP%\algomc-ipconfig.txt"
+findstr /c:"IPv4" "%TEMP%\algomc-ipconfig.txt"
 echo.
-echo In Minecraft: Multiplayer ^> Add Server ^> type one of the addresses above.
-echo It is usually the one starting with 192.168.
-echo On this PC itself you can also use: localhost
+echo In Minecraft on the other computer: Multiplayer, Add Server, and type that number,
+echo for example 192.168.1.20 (port 25565 is the default, so you can leave it off).
+echo On this PC itself you can use: localhost
 echo.
 pause

@@ -74,8 +74,10 @@ public final class WorldRulesConfig {
     public int respawnAnchorStackSize = 1;
     public int windChargeStackSize = 16;
 
-    /** Natural horses roll top speeds skewed fast: horseTargetShare of them reach horseTargetSpeedBps or more. */
-    public boolean horseSpeedRolls = true;
+    /** Foals roll each inherited stat (speed, jump, health) this many times with the vanilla formula and keep the best (1 = vanilla). */
+    public int horseBreedingRolls = 3;
+    /** Off: natural horses use vanilla speeds. On: their speeds are skewed fast (horseTargetShare at horseTargetSpeedBps or more). */
+    public boolean horseSpeedRolls = false;
     public double horseMinSpeedBps = 4.74;
     public double horseMaxSpeedBps = 14.23;
     public double horseTargetSpeedBps = 10.5;
@@ -88,6 +90,18 @@ public final class WorldRulesConfig {
     public double horseSlowDownSeconds = 1.5;
     /** Share of a mace hit that goes into the victim's helmet durability instead of the player (0 = off). No helmet: full damage. */
     public double maceHelmetShare = 0.5;
+    /**
+     * Minecart top speed from the block under the rail (needs the minecart_improvements experiment on the world,
+     * see initial-enabled-packs in server.properties). Copper loses speed as it oxidizes: scrape it with an axe or wax it.
+     */
+    public boolean railSpeedFromBlocks = true;
+    public double railDefaultSpeedBps = 8;
+    public double railCopperSpeedBps = 30;
+    public double railExposedCopperSpeedBps = 22;
+    public double railWeatheredCopperSpeedBps = 15;
+    public double railOxidizedCopperSpeedBps = 10;
+    /** How quickly a cart's top speed falls when it reaches slower track (blocks/s lost per tick). */
+    public double railSlowdownBpsPerTick = 1.0;
     /** Action-bar speed (blocks/s) while riding a horse or minecart, or gliding. */
     public boolean speedometer = true;
     public int fireChargeStackSize = 16;

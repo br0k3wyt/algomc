@@ -315,7 +315,7 @@ public final class WorldRulesMod implements ModInitializer {
             } else {
                 p.teleportTo(pt.x() + 0.5, y, pt.z() + 0.5);
             }
-            p.sendSystemMessage(Msg.info(message));
+            if (message != null) p.sendSystemMessage(Msg.info(message));
             return;
         }
         AlgoCore.LOG.warn("Could not find a random spawn for {} after {} attempts; using world spawn", p.getGameProfile().name(), c.spawnAttempts);

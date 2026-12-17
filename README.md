@@ -72,8 +72,8 @@ GlobalNet also has snitches and plugs since Milestone 2.
 - **`/build`** toggles build mode: every block you place is reinforced.
 - **`/build hand`** or **`/bh`** toggles hand mode: with an empty hand, left-click blocks to select them, then **`/build confirm`** or **`/bc`** reinforces them
   (already reinforced ones are skipped). `/build clear` empties the selection.
-- **`/build area up|down [width] [height]`** (minimum and default 3x3, up to 16): in hand mode each click selects a wall patch facing you, centred on the
-  block and going up or down from it. `/build area off` goes back to single blocks.
+- **`/build area up|down [blocks] [size]`**: selects a square (default and minimum 3x3, up to 31x31) centred on the block you stand on, that layer
+  plus `blocks - 1` more layers going up or down (default 3). Turns hand mode on; then `/bc` or `/ba <group>`.
 - **`/build assign [group]`** or **`/ba [group]`**: new reinforcements go to that group (no group = your private group). If you have a selection,
   its reinforced blocks move to the group too, but only if every one of them is in your private group; anything reinforced by another group,
   including a shared one, cancels the whole move. So you can't select over someone's base and take it.
@@ -110,9 +110,13 @@ GlobalNet also has snitches and plugs since Milestone 2.
   and lava hurts half as often (full hits, every second instead of every half second).
   **Fire Resistance II** (glowstone in a brewing stand, also from enchanted golden apples and totems): lava hurts a quarter as often.
 - **Mace:** against a player wearing a helmet, half the hit goes into the helmet's durability and half to the player. No helmet: full damage.
-- **Horses:** natural horses roll speeds skewed fast (70% at 10.5 blocks/s or more, max about 14.2). Foals inherit as usual.
-  A ridden horse starts at 35% of its top speed and builds up over 4 s of holding forward. An action bar speedometer shows blocks/s on
-  horses, minecarts and while gliding.
+- **Horses:** wild horses have vanilla stats. Foals roll each inherited stat (speed, jump, health) 3 times with the vanilla formula and keep the best.
+  A ridden horse starts at 35% of its top speed and builds up over 4 s of holding forward.
+- **Speedometer:** the action bar shows speed and acceleration (`18.4 b/s  +2.1 b/s²`) on horses, minecarts and while gliding.
+- **Rail speed:** the block under a rail sets a minecart's top speed: copper 30 b/s, exposed 22, weathered 15, oxidized 10, anything else 8 (vanilla).
+  Copper oxidizes over time, so keep fast lines scraped with an axe or waxed. Leaving copper slows a cart down over about a second.
+  This uses the game's `minecart_improvements` experiment, which `server.properties` turns on for **new worlds only**
+  (`initial-enabled-packs=vanilla,minecart_improvements`). An existing world keeps vanilla carts.
 - Harming arrows: 3 (I) or 4 (II) damage, dealt instead of the shot from a fully charged bow; 60% chance to fail from an undercharged bow.
   Arrows ignore invulnerability frames; arrows with the same effect within 1 s apply it once.
 - Golden apples, wind charges and fire charges stack to 16. End crystals and respawn anchors stack to 1, can't be placed on reinforced blocks, and share a 15 s placing cooldown.
@@ -141,7 +145,7 @@ GlobalNet also has snitches and plugs since Milestone 2.
   Essence past the cap stays in the slots. (Choose **Enchanting** for the normal table.)
 - **Freedom:** when the essence runs out or the pearl is destroyed (fire, lava, cactus, the void, despawning, leaving the world border).
   Everyone hears a wither spawn and nobody is told who. The prisoner's Nether items drop where they stand, they wake up at a random overworld spot,
-  and their old bed works again. Freed while offline: it happens when they next log in. A dropped pearl keeps its chunk loaded.
+  and their old bed works again. They get one green message saying why. Freed while offline: it happens when they next log in. A dropped pearl keeps its chunk loaded.
 - Ender pearls have a 30 s cooldown.
 - Admin: `/banished list`, `/banished info <player>`, `/banished free <player>`, and `/banished self` to banish yourself for testing
   (you keep your own pearl).

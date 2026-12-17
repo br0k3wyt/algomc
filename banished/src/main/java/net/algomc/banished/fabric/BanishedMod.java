@@ -323,7 +323,7 @@ public final class BanishedMod implements ModInitializer {
         Prisoner pr = data.prisoners.get(p.getUUID());
         if (pr == null) return;
         if (pr.freed) {
-            finishFreeing(p, pr);
+            finishFreeing(p, pr, "You were freed while you were away.");
             return;
         }
         // Banished while logged out (their copy was killed): the combat mod kills them on join, so they arrive on respawn.
@@ -359,15 +359,15 @@ public final class BanishedMod implements ModInitializer {
         server.overworld().globalLevelEvent(LevelEvent.SOUND_WITHER_BOSS_SPAWN, BlockPos.ZERO, 0);
         ServerPlayer p = playerLookup.apply(server, pr.player);
         if (p != null) {
-            p.sendSystemMessage(Msg.ok(message));
-            finishFreeing(p, pr);
+            finishFreeing(p, pr, message);
         } else {
             save();
         }
         AlgoCore.LOG.info("{} was freed ({})", pr.name, message);
     }
 
-    private static void finishFreeing(ServerPlayer p, Prisoner pr) {
+    private static void finishFreeing(ServerPlayer p, Prisoner pr, String message) {
+        p.sendSystemMessage(Msg.ok(message));
         data.prisoners.remove(pr.player);
         bankEssence(pr.player, System.currentTimeMillis(), true);
         if (p.level().dimension() == Level.NETHER) {
@@ -376,7 +376,7 @@ public final class BanishedMod implements ModInitializer {
         }
         ServerPlayer.RespawnConfig saved = decodeRespawn(pr.savedRespawn);
         p.setRespawnPosition(saved, false);
-        if (p.isAlive()) WorldRulesMod.randomSpawn(p, "You are free. You wake up somewhere in the overworld.");
+        if (p.isAlive()) WorldRulesMod.randomSpawn(p, null);
         save();
     }
 

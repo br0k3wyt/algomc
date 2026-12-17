@@ -15,10 +15,6 @@ public final class BuildSession {
     public int groupId = -1;
     public Boolean bypass;
     public boolean infoMode;
-    /** Hand-mode area brush: null = single blocks, else a wall patch going up or down from the clicked block. */
-    public String areaDirection;
-    public int areaWidth = 3;
-    public int areaHeight = 3;
     public ResourceKey<Level> selectionLevel;
     public final Set<BlockPos> selection = new LinkedHashSet<>();
 }

@@ -59,7 +59,6 @@ public final class BuildCommands {
             .then(Commands.literal("confirm").executes(BuildCommands::confirmHand))
             .then(Commands.literal("clear").executes(BuildCommands::clearHand))
             .then(Commands.literal("area")
-                .then(Commands.literal("off").executes(c -> setArea(c, null, 3, 3)))
                 .then(areaArg("up"))
                 .then(areaArg("down")))
             .then(Commands.literal("bypass").executes(BuildCommands::toggleBypass))
@@ -75,11 +74,11 @@ public final class BuildCommands {
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> areaArg(String dir) {
         return Commands.literal(dir)
-            .executes(c -> setArea(c, dir, 3, 3))
-            .then(Commands.argument("width", IntegerArgument.integer(3, 16))
-                .executes(c -> setArea(c, dir, IntegerArgument.getInteger(c, "width"), 3))
-                .then(Commands.argument("height", IntegerArgument.integer(3, 16))
-                    .executes(c -> setArea(c, dir, IntegerArgument.getInteger(c, "width"), IntegerArgument.getInteger(c, "height")))));
+            .executes(c -> selectArea(c, dir, 3, 3))
+            .then(Commands.argument("blocks", IntegerArgument.integer(1, 64))
+                .executes(c -> selectArea(c, dir, IntegerArgument.getInteger(c, "blocks"), 3))
+                .then(Commands.argument("size", IntegerArgument.integer(3, 31))
+                    .executes(c -> selectArea(c, dir, IntegerArgument.getInteger(c, "blocks"), IntegerArgument.getInteger(c, "size")))));
     }
 
     private static ServerPlayer player(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
@@ -190,21 +189,40 @@ public final class BuildCommands {
         return 1;
     }
 
-    private static int setArea(CommandContext<CommandSourceStack> c, String dir, int width, int height) throws CommandSyntaxException {
+    /**
+     * /build area up|down [blocks] [size]: selects a size x size square (at least 3x3) centred on the block you stand on,
+     * that block's layer plus the next (blocks - 1) layers going up, or going down from it.
+     */
+    private static int selectArea(CommandContext<CommandSourceStack> c, String dir, int blocks, int size) throws CommandSyntaxException {
         ServerPlayer p = player(c);
         BuildSession s = ReinforcementLogic.session(p);
-        s.areaDirection = dir;
-        s.areaWidth = width;
-        s.areaHeight = height;
-        if (dir == null) {
-            p.sendSystemMessage(Msg.info("Area selection off: hand mode selects single blocks again."));
-        } else {
-            s.handMode = true;
-            p.sendSystemMessage(Msg.ok("Area selection " + width + "x" + height + " going " + dir + ". With an empty hand, left-click a block to select a "
-                + width + " wide, " + height + " tall patch " + (dir.equals("up") ? "starting at it and going up" : "starting at it and going down")
-                + ". /bc reinforces it, /ba <group> assigns it, /build area off goes back to single blocks."));
+        ServerLevel level = p.level();
+        if (s.selectionLevel != null && s.selectionLevel != level.dimension()) s.selection.clear();
+        s.selectionLevel = level.dimension();
+        s.handMode = true;
+        BlockPos feet = p.blockPosition().below();
+        boolean up = dir.equals("up");
+        int half = size / 2;
+        int max = Reinforcements.config().handModeMaxSelection;
+        int added = 0, capped = 0;
+        for (int dy = 0; dy < blocks; dy++) {
+            for (int dx = -half; dx <= size - 1 - half; dx++) {
+                for (int dz = -half; dz <= size - 1 - half; dz++) {
+                    BlockPos b = feet.offset(dx, up ? dy : -dy, dz);
+                    var state = level.getBlockState(b);
+                    if (state.isAir() || !Reinforcements.canReinforce(state)) continue;
+                    BlockPos canon = Reinforcements.canonical(level, b, state).immutable();
+                    if (s.selection.contains(canon)) continue;
+                    if (s.selection.size() >= max) { capped++; continue; }
+                    s.selection.add(canon);
+                    added++;
+                }
+            }
         }
-        return 1;
+        p.sendSystemMessage(Msg.ok("Selected " + added + " blocks: " + size + "x" + size + ", " + blocks + (blocks == 1 ? " layer " : " layers ") + dir
+            + " from the block you stand on. " + s.selection.size() + " selected in total" + materialNote(p, s) + ". /bc reinforces, /ba <group> assigns, /build clear empties."
+            + (capped > 0 ? " " + capped + " more were over the " + max + " block limit." : "")));
+        return Math.max(1, added);
     }
 
     private static int toggleBypass(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
@@ -234,7 +252,6 @@ public final class BuildCommands {
         p.sendSystemMessage(Msg.info(" Material: " + (t == null ? "none" : t.name) + ", assigned to: " + ReinforcementLogic.groupName(g)));
         p.sendSystemMessage(Msg.info(" Build mode: " + (s.buildMode ? "on" : "off") + ", hand mode: " + (s.handMode ? "on (" + s.selection.size() + " selected)" : "off")
             + ", bypass: " + (ReinforcementLogic.bypassOn(p) ? "on" : "off")));
-        p.sendSystemMessage(Msg.info(" Area: " + (s.areaDirection == null ? "single blocks" : s.areaWidth + "x" + s.areaHeight + " " + s.areaDirection)));
         p.sendSystemMessage(Msg.info(" With /bh on, left-click a block while holding a material to reinforce it."));
         return 1;
     }
@@ -270,28 +287,6 @@ public final class BuildCommands {
         }
         s.selectionLevel = level.dimension();
         int max = Reinforcements.config().handModeMaxSelection;
-        if (s.areaDirection != null) {
-            List<BlockPos> patch = areaPatch(p, level, pos, s);
-            if (patch.isEmpty()) {
-                Msg.actionBar(p, Msg.error("Nothing there can be reinforced."));
-                return;
-            }
-            if (s.selection.containsAll(patch)) {
-                patch.forEach(s.selection::remove);
-                Msg.actionBar(p, Msg.info("Deselected " + patch.size() + ". " + s.selection.size() + " selected."));
-                return;
-            }
-            int added = 0;
-            for (BlockPos b : patch) {
-                if (s.selection.size() >= max) break;
-                if (s.selection.add(b)) {
-                    added++;
-                    level.sendParticles(ParticleTypes.HAPPY_VILLAGER, b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5, 1, 0.3, 0.3, 0.3, 0);
-                }
-            }
-            Msg.actionBar(p, Msg.ok("Selected " + added + " more, " + s.selection.size() + " in total" + materialNote(p, s) + ". /bc or /ba <group>"));
-            return;
-        }
         BlockPos c = Reinforcements.canonical(level, pos, level.getBlockState(pos)).immutable();
         if (s.selection.remove(c)) {
             Msg.actionBar(p, Msg.info("Deselected. " + s.selection.size() + " selected."));
@@ -315,24 +310,6 @@ public final class BuildCommands {
         Item item = t == null ? null : Reinforcements.item(t);
         if (item == null) return "";
         return " (" + (p.isCreative() ? "creative" : ReinforcementLogic.count(p, item) + " " + t.name) + " available)";
-    }
-
-    /** A vertical patch facing the player: width centred on the block, height going up or down from it. */
-    static List<BlockPos> areaPatch(ServerPlayer p, ServerLevel level, BlockPos pos, BuildSession s) {
-        net.minecraft.core.Direction along = p.getDirection().getClockWise();
-        int w = Math.max(3, s.areaWidth), h = Math.max(3, s.areaHeight);
-        boolean up = "up".equals(s.areaDirection);
-        List<BlockPos> out = new ArrayList<>();
-        for (int dy = 0; dy < h; dy++) {
-            for (int i = -(w - 1) / 2; i <= w / 2; i++) {
-                BlockPos b = pos.relative(along, i).above(up ? dy : -dy);
-                var state = level.getBlockState(b);
-                if (state.isAir() || !Reinforcements.canReinforce(state)) continue;
-                BlockPos canon = Reinforcements.canonical(level, b, state).immutable();
-                if (!out.contains(canon)) out.add(canon);
-            }
-        }
-        return out;
     }
 
     private static int confirmHand(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {

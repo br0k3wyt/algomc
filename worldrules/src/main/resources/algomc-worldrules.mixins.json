@@ -3,7 +3,7 @@
   "package": "net.algomc.worldrules.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "AbstractArrowMixin", "ArrowMixin", "AttributeTemplateMixin", "EndCrystalItemMixin", "EndPortalBlockMixin",
+    "AbstractArrowMixin", "AbstractHorseMixin", "AbstractMinecartMixin", "ArrowMixin", "AttributeTemplateMixin", "EndCrystalItemMixin", "EndPortalBlockMixin",
     "LivingEntityMixin", "MinecartItemMixin", "PlayerMixin", "PortalShapeMixin", "RaidsMixin", "ServerExplosionMixin", "ThrownEggMixin"
   ],
   "injectors": { "defaultRequire": 1 }

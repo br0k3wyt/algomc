@@ -36,6 +36,7 @@ final class Horses {
     /** Ride-up progress per horse, 0..1. */
     private static final Map<UUID, Double> RAMPS = new HashMap<>();
     private static final Map<UUID, Vec3> LAST_POS = new HashMap<>();
+    private static final Map<UUID, Double> LAST_SPEED = new HashMap<>();
     private static int ticks;
 
     static void init() {
@@ -94,6 +95,7 @@ final class Horses {
             boolean show = vehicle instanceof AbstractHorse || vehicle instanceof AbstractMinecart || p.isFallFlying();
             if (!show) {
                 LAST_POS.remove(p.getUUID());
+                LAST_SPEED.remove(p.getUUID());
                 continue;
             }
             Entity tracked = vehicle != null ? vehicle : p;
@@ -104,7 +106,12 @@ final class Horses {
             double dist = vehicle instanceof AbstractHorse ? Math.sqrt(d.x * d.x + d.z * d.z) : d.length();
             double bps = dist / 0.25;
             if (bps > 200) continue; // teleport
-            Msg.actionBar(p, Component.literal(String.format("%.1f b/s", bps)).withStyle(ChatFormatting.AQUA));
+            Double prev = LAST_SPEED.put(p.getUUID(), bps);
+            double accel = prev == null ? 0 : (bps - prev) / 0.25;
+            Component line = Component.literal(String.format("%.1f b/s", bps)).withStyle(ChatFormatting.AQUA)
+                .append(Component.literal(String.format("  %+.1f b/s\u00b2", accel))
+                    .withStyle(accel > 0.05 ? ChatFormatting.GREEN : accel < -0.05 ? ChatFormatting.RED : ChatFormatting.GRAY));
+            Msg.actionBar(p, line);
         }
     }
 

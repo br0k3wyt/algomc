@@ -52,14 +52,24 @@ public final class SelfTest implements ModInitializer {
         }
     }
 
+    /** Checks that need the world to tick for a while; run 30 ticks after the main checks. */
+    private Runnable later;
+    private Runnable sampler;
+
     @Override
     public void onInitialize() {
         if (!Boolean.getBoolean("algomc.selftest")) return;
         int[] wait = {0};
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (++wait[0] != 40) return;
+            ++wait[0];
+            if (wait[0] > 40 && wait[0] < 160 && sampler != null) sampler.run();
+            if (wait[0] != 40 && wait[0] != 160) return;
             try {
-                run(server);
+                if (wait[0] == 40) {
+                    run(server);
+                    return;
+                }
+                if (later != null) later.run();
             } catch (Throwable t) {
                 failures.add("exception: " + t);
                 AlgoCore.LOG.error("SELFTEST exception", t);
@@ -159,6 +169,17 @@ public final class SelfTest implements ModInitializer {
         server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "ba Town");
         check("/ba moves your own blocks to the group", Reinforcements.get(level, hp).groupId == town.id && sess.selection.isEmpty(),
             "group=" + Reinforcements.get(level, hp).groupId);
+        BlockPos pad = base.west(20).above(10);
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 0; dy < 3; dy++)
+            level.setBlockAndUpdate(pad.offset(dx, -dy, dz), Blocks.STONE.defaultBlockState());
+        a.teleportTo(level, pad.getX() + 0.5, pad.getY() + 1, pad.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
+        sess.selection.clear();
+        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "build area down 2");
+        check("/build area down 2 selects 3x3 x 2 layers under you", sess.selection.size() == 18 && sess.selection.contains(pad), "selected=" + sess.selection.size());
+        sess.selection.clear();
+        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "build area down 1 5");
+        check("/build area down 1 5 selects 5x5", sess.selection.size() == 25, "selected=" + sess.selection.size());
+        sess.selection.clear();
         sess.handMode = false;
         sess.groupId = -1;
 
@@ -325,7 +346,11 @@ public final class SelfTest implements ModInitializer {
         hs.snapTo(base.getX() + 0.5, base.getY() + 5, base.getZ() + 0.5, 0, 0);
         level.addFreshEntity(hs);
         double hsBps = hs.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).getBaseValue() * net.algomc.worldrules.logic.HorseSpeed.BPS_PER_ATTRIBUTE;
-        check("new horses get a speed roll", hs.entityTags().contains("algomc_speed_rolled") && hsBps >= 4.7 && hsBps <= 14.3, "bps=" + hsBps);
+        check("natural horses keep vanilla speeds", hsBps >= 4.7 && hsBps <= 14.3, "bps=" + hsBps);
+        double sum = 0;
+        var rng = net.minecraft.util.RandomSource.create(7);
+        for (int i = 0; i < 2000; i++) sum += net.minecraft.world.entity.animal.equine.AbstractHorse.createOffspringAttribute(0.2, 0.2, 0.1125, 0.3375, rng);
+        check("foals keep the best of 3 inheritance rolls", sum / 2000 > 0.205, "mean=" + (sum / 2000));
         hs.discard();
         FakePlayer d = new FakePlayer(level, new GameProfile(UUID.fromString("00000000-0000-0000-0000-0000000000d4"), "Dave")) {
             @Override
@@ -343,6 +368,36 @@ public final class SelfTest implements ModInitializer {
         d.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, ItemStack.EMPTY);
         d.setHealth(20f);
         check("mace sends half to the helmet", maceShare == 0.5 && helmetDmg >= 5 && helmetDmg <= 6 && took > 0 && took <= 5.01, "helmet=" + helmetDmg + " took=" + took + "");
+        java.util.function.Function<String, net.minecraft.world.level.block.Block> blk = id -> net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse(id));
+        check("copper under rails sets cart speed", net.algomc.worldrules.fabric.RailSpeed.bpsFor(blk.apply("minecraft:copper_block")) == 30
+            && net.algomc.worldrules.fabric.RailSpeed.bpsFor(blk.apply("minecraft:exposed_copper")) == 22
+            && net.algomc.worldrules.fabric.RailSpeed.bpsFor(blk.apply("minecraft:waxed_weathered_copper")) == 15
+            && net.algomc.worldrules.fabric.RailSpeed.bpsFor(blk.apply("minecraft:oxidized_cut_copper")) == 10
+            && net.algomc.worldrules.fabric.RailSpeed.bpsFor(Blocks.STONE) == 8
+            && net.algomc.worldrules.fabric.RailSpeed.smooth(1.5, 0.4) < 1.5 && net.algomc.worldrules.fabric.RailSpeed.smooth(0.4, 1.5) == 1.5,
+            "copper=" + net.algomc.worldrules.fabric.RailSpeed.bpsFor(blk.apply("minecraft:copper_block")));
+        // A cart pushed along rails on copper keeps going faster than vanilla's 8 b/s.
+        BlockPos railStart = base.south(40).above(20);
+        for (int i = 0; i < 48; i++) {
+            BlockPos rp = railStart.east(i);
+            level.setChunkForced(rp.getX() >> 4, rp.getZ() >> 4, true);
+            level.setBlockAndUpdate(rp.below(), blk.apply("minecraft:waxed_copper_block").defaultBlockState());
+            level.setBlockAndUpdate(rp, Blocks.RAIL.defaultBlockState());
+            level.setBlockAndUpdate(rp.above(), Blocks.AIR.defaultBlockState());
+        }
+        var cart = new net.minecraft.world.entity.vehicle.minecart.Minecart(net.minecraft.world.entity.EntityTypes.MINECART, level);
+        cart.setInitialPos(railStart.getX() + 0.5, railStart.getY(), railStart.getZ() + 0.5);
+        level.addFreshEntity(cart);
+        cart.setDeltaMovement(1.4, 0, 0);
+        double startX = cart.getX();
+        double[] top = {0};
+        sampler = () -> { if (cart.isOnRails() && cart.tickCount > 0) top[0] = Math.max(top[0], cart.getDeltaMovement().horizontalDistance() * 20); };
+        later = () -> {
+            double moved = cart.getX() - startX;
+            check("cart on copper rails beats vanilla speed", top[0] > 12 && top[0] <= 30.01, "top b/s=" + top[0] + " moved=" + moved + ", alive=" + cart.isAlive() + " ticks=" + cart.tickCount + " v=" + cart.getDeltaMovement() + " rails=" + cart.isOnRails() + " pos=" + cart.position() + " start=" + railStart);
+            cart.discard();
+        };
+        check("minecart_improvements experiment on (new world)", net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.useExperimentalMovement(level), "off");
         check("wind and fire charges stack 16", new ItemStack(Items.WIND_CHARGE).getMaxStackSize() == 16 && new ItemStack(Items.FIRE_CHARGE).getMaxStackSize() == 16,
             "wind=" + new ItemStack(Items.WIND_CHARGE).getMaxStackSize());
         pig1.discard();

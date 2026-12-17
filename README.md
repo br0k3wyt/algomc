@@ -72,8 +72,8 @@ GlobalNet also has snitches and plugs since Milestone 2.
 - **`/build`** toggles build mode: every block you place is reinforced.
 - **`/build hand`** or **`/bh`** toggles hand mode: with an empty hand, left-click blocks to select them, then **`/build confirm`** or **`/bc`** reinforces them
   (already reinforced ones are skipped). `/build clear` empties the selection.
-- **`/build area up|down [blocks] [size]`**: selects a square (default and minimum 3x3, up to 31x31) centred on the block you stand on, that layer
-  plus `blocks - 1` more layers going up or down (default 3). Turns hand mode on; then `/bc` or `/ba <group>`.
+- **`/build area`** toggles area mode (turns hand mode on): with an empty hand, left-click one corner, then the opposite corner. The box must be at
+  least 3x3. **`/build area up|down [blocks]`** stretches the box up or down (default 1). Then `/bc` or `/ba <group>`.
 - **`/build assign [group]`** or **`/ba [group]`**: new reinforcements go to that group (no group = your private group). If you have a selection,
   its reinforced blocks move to the group too, but only if every one of them is in your private group; anything reinforced by another group,
   including a shared one, cancels the whole move. So you can't select over someone's base and take it.
@@ -110,11 +110,18 @@ GlobalNet also has snitches and plugs since Milestone 2.
   and lava hurts half as often (full hits, every second instead of every half second).
   **Fire Resistance II** (glowstone in a brewing stand, also from enchanted golden apples and totems): lava hurts a quarter as often.
 - **Mace:** against a player wearing a helmet, half the hit goes into the helmet's durability and half to the player. No helmet: full damage.
-- **Horses:** wild horses have vanilla stats. Foals roll each inherited stat (speed, jump, health) 3 times with the vanilla formula and keep the best.
-  A ridden horse starts at 35% of its top speed and builds up over 4 s of holding forward.
-- **Speedometer:** the action bar shows speed and acceleration (`18.4 b/s  +2.1 b/s²`) on horses, minecarts and while gliding.
-- **Rail speed:** the block under a rail sets a minecart's top speed: copper 30 b/s, exposed 22, weathered 15, oxidized 10, anything else 8 (vanilla).
-  Copper oxidizes over time, so keep fast lines scraped with an axe or waxed. Leaving copper slows a cart down over about a second.
+- **Horses:** wild horses have vanilla stats. A foal's speed, jump, health and stride are (parent A + parent B + the low end, middle or top of the range) / 3,
+  one in three each, so careful breeding slowly improves a line. A ridden horse starts at 35% of its top speed and builds up over 4 s of holding forward.
+  **Stride** is a hidden stat (0-20%): after 2 s at top speed, the horse speeds up by its stride over 3 more seconds while you keep going.
+  **`/horse`** (riding or looking at one) shows speed, jump, health, stride and boosts left.
+- **Sugar cane boost:** use sugar cane while riding: Speed I for 15 s and any Slowness removed. When it runs out the horse gets Slowness I for
+  5 s + 2 s per boost used. 5 boosts, each comes back after 2 minutes; 2 s between uses. Boost charges reset on a restart.
+- **Speedometer:** the action bar shows blocks/s on horses, minecarts and while gliding.
+- **Elytra durability is 92** (vanilla 432).
+- **Rail speed:** copper under a rail (directly, or one block further down) sets a minecart's top speed: copper 30 b/s, exposed 22, weathered 15,
+  oxidized 10, anything else 8 (vanilla). Copper oxidizes on its own, and carts wear it too (a small chance per cart pass to age one stage,
+  even when waxed), so fast lines need scraping with an axe. Above 8 b/s each powered rail adds only 0.3 b/s, so carts build speed gradually.
+  Leaving copper slows a cart down over about a second.
   This uses the game's `minecart_improvements` experiment, which `server.properties` turns on for **new worlds only**
   (`initial-enabled-packs=vanilla,minecart_improvements`). An existing world keeps vanilla carts.
 - Harming arrows: 3 (I) or 4 (II) damage, dealt instead of the shot from a fully charged bow; 60% chance to fail from an undercharged bow.

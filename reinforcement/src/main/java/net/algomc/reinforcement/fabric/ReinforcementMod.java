@@ -73,7 +73,8 @@ public final class ReinforcementMod implements ModInitializer {
         if (s.handMode) {
             // Hand mode: empty hand selects blocks (or an area patch).
             if (held.isEmpty()) {
-                BuildCommands.toggleSelection(p, sl, pos);
+                if (s.cornerMode) BuildCommands.corner(p, sl, pos);
+                else BuildCommands.toggleSelection(p, sl, pos);
                 return InteractionResult.FAIL;
             }
             // Holding a material: left-click reinforces an unreinforced block; sneak-click also repairs your own.

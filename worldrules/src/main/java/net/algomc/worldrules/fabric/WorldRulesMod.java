@@ -76,6 +76,7 @@ public final class WorldRulesMod implements ModInitializer {
             ctx.modify(Items.GOLDEN_APPLE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.goldenAppleStackSize));
             ctx.modify(Items.END_CRYSTAL, b -> b.set(DataComponents.MAX_STACK_SIZE, c.endCrystalStackSize));
             ctx.modify(Items.RESPAWN_ANCHOR, b -> b.set(DataComponents.MAX_STACK_SIZE, c.respawnAnchorStackSize));
+            ctx.modify(Items.ELYTRA, b -> b.set(DataComponents.MAX_DAMAGE, c.elytraDurability));
             ctx.modify(Items.WIND_CHARGE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.windChargeStackSize));
             ctx.modify(Items.FIRE_CHARGE, b -> b.set(DataComponents.MAX_STACK_SIZE, c.fireChargeStackSize));
             if (c.gappleAndTotemFireResistanceII) {

@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class AbstractMinecartMixin {
     @Unique private double algomc$cap = -1;
     @Unique private long algomc$capTick = Long.MIN_VALUE;
+    @Unique private net.minecraft.core.BlockPos algomc$lastRail;
 
     /** Top speed comes from the block under the rail; dropping to a lower cap happens gradually. */
     @Inject(method = "getMaxSpeed", at = @At("RETURN"), cancellable = true)
@@ -24,6 +25,13 @@ public abstract class AbstractMinecartMixin {
             double target = RailSpeed.targetPerTick(self, level);
             algomc$cap = RailSpeed.smooth(algomc$cap, target);
             algomc$capTick = now;
+            if (self.isOnRails()) {
+                net.minecraft.core.BlockPos rail = self.getCurrentBlockPosOrRailBelow();
+                if (!rail.equals(algomc$lastRail)) {
+                    algomc$lastRail = rail.immutable();
+                    RailSpeed.wear(level, rail);
+                }
+            }
         }
         cir.setReturnValue(algomc$cap);
     }

@@ -74,8 +74,22 @@ public final class WorldRulesConfig {
     public int respawnAnchorStackSize = 1;
     public int windChargeStackSize = 16;
 
-    /** Foals roll each inherited stat (speed, jump, health) this many times with the vanilla formula and keep the best (1 = vanilla). */
-    public int horseBreedingRolls = 3;
+    /** Foal stats (speed, jump, health, stride) = (parent A + parent B + low, middle or top of the range) / 3. Off: vanilla. */
+    public boolean horseClassicBreeding = true;
+    /** Hidden stride stat: extra speed (up to this fraction) after holding top speed for strideDelaySeconds, reached over strideRampSeconds. */
+    public double horseMaxStride = 0.20;
+    public double horseStrideDelaySeconds = 2.0;
+    public double horseStrideRampSeconds = 3.0;
+    /** Sugar cane while riding: Speed I for this long, then Slowness I for slownessBase + slownessPerCharge x charges used. */
+    public boolean horseSugarCaneBoost = true;
+    public int horseBoostSeconds = 15;
+    public int horseBoostSlownessBaseSeconds = 5;
+    public int horseBoostSlownessPerChargeSeconds = 2;
+    public int horseBoostCharges = 5;
+    public int horseBoostChargeRegenSeconds = 120;
+    public double horseBoostCooldownSeconds = 2.0;
+    /** Elytra durability (vanilla 432). */
+    public int elytraDurability = 92;
     /** Off: natural horses use vanilla speeds. On: their speeds are skewed fast (horseTargetShare at horseTargetSpeedBps or more). */
     public boolean horseSpeedRolls = false;
     public double horseMinSpeedBps = 4.74;
@@ -100,6 +114,12 @@ public final class WorldRulesConfig {
     public double railExposedCopperSpeedBps = 22;
     public double railWeatheredCopperSpeedBps = 15;
     public double railOxidizedCopperSpeedBps = 10;
+    /** Copper under the rail, or one block further down, counts. */
+    public int railCopperDepth = 2;
+    /** Chance per cart passing over a copper block that it ages one stage (waxed copper too: wax only stops natural aging). */
+    public double railCopperWearChance = 0.004;
+    /** Above vanilla speed, each powered rail adds at most this much (b/s per tick) instead of vanilla's 1.2. */
+    public double railBoostAboveVanillaBpsPerTick = 0.3;
     /** How quickly a cart's top speed falls when it reaches slower track (blocks/s lost per tick). */
     public double railSlowdownBpsPerTick = 1.0;
     /** Action-bar speed (blocks/s) while riding a horse or minecart, or gliding. */

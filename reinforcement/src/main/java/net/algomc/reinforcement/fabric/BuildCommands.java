@@ -59,6 +59,7 @@ public final class BuildCommands {
             .then(Commands.literal("confirm").executes(BuildCommands::confirmHand))
             .then(Commands.literal("clear").executes(BuildCommands::clearHand))
             .then(Commands.literal("area")
+                .executes(BuildCommands::toggleCorners)
                 .then(areaArg("up"))
                 .then(areaArg("down")))
             .then(Commands.literal("bypass").executes(BuildCommands::toggleBypass))
@@ -74,11 +75,9 @@ public final class BuildCommands {
 
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> areaArg(String dir) {
         return Commands.literal(dir)
-            .executes(c -> selectArea(c, dir, 3, 3))
+            .executes(c -> expandArea(c, dir, 1))
             .then(Commands.argument("blocks", IntegerArgument.integer(1, 64))
-                .executes(c -> selectArea(c, dir, IntegerArgument.getInteger(c, "blocks"), 3))
-                .then(Commands.argument("size", IntegerArgument.integer(3, 31))
-                    .executes(c -> selectArea(c, dir, IntegerArgument.getInteger(c, "blocks"), IntegerArgument.getInteger(c, "size")))));
+                .executes(c -> expandArea(c, dir, IntegerArgument.getInteger(c, "blocks"))));
     }
 
     private static ServerPlayer player(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
@@ -189,40 +188,93 @@ public final class BuildCommands {
         return 1;
     }
 
-    /**
-     * /build area up|down [blocks] [size]: selects a size x size square (at least 3x3) centred on the block you stand on,
-     * that block's layer plus the next (blocks - 1) layers going up, or going down from it.
-     */
-    private static int selectArea(CommandContext<CommandSourceStack> c, String dir, int blocks, int size) throws CommandSyntaxException {
+    /** /build area: toggles corner mode. Empty-hand clicks set two corners; the box between them is selected. */
+    private static int toggleCorners(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         ServerPlayer p = player(c);
         BuildSession s = ReinforcementLogic.session(p);
-        ServerLevel level = p.level();
-        if (s.selectionLevel != null && s.selectionLevel != level.dimension()) s.selection.clear();
-        s.selectionLevel = level.dimension();
-        s.handMode = true;
-        BlockPos feet = p.blockPosition().below();
-        boolean up = dir.equals("up");
-        int half = size / 2;
-        int max = Reinforcements.config().handModeMaxSelection;
-        int added = 0, capped = 0;
-        for (int dy = 0; dy < blocks; dy++) {
-            for (int dx = -half; dx <= size - 1 - half; dx++) {
-                for (int dz = -half; dz <= size - 1 - half; dz++) {
-                    BlockPos b = feet.offset(dx, up ? dy : -dy, dz);
-                    var state = level.getBlockState(b);
-                    if (state.isAir() || !Reinforcements.canReinforce(state)) continue;
-                    BlockPos canon = Reinforcements.canonical(level, b, state).immutable();
-                    if (s.selection.contains(canon)) continue;
-                    if (s.selection.size() >= max) { capped++; continue; }
-                    s.selection.add(canon);
-                    added++;
-                }
-            }
+        s.cornerMode = !s.cornerMode;
+        s.nextIsA = true;
+        if (s.cornerMode) {
+            s.handMode = true;
+            p.sendSystemMessage(Msg.ok("Area mode on. With an empty hand, left-click one corner, then the opposite corner (at least 3x3)."
+                + " /build area up|down <blocks> stretches it. /bc reinforces, /ba <group> assigns. /build area again turns it off."));
+        } else {
+            s.cornerA = s.cornerB = null;
+            p.sendSystemMessage(Msg.info("Area mode off: clicks select single blocks again."));
         }
-        p.sendSystemMessage(Msg.ok("Selected " + added + " blocks: " + size + "x" + size + ", " + blocks + (blocks == 1 ? " layer " : " layers ") + dir
-            + " from the block you stand on. " + s.selection.size() + " selected in total" + materialNote(p, s) + ". /bc reinforces, /ba <group> assigns, /build clear empties."
-            + (capped > 0 ? " " + capped + " more were over the " + max + " block limit." : "")));
-        return Math.max(1, added);
+        return 1;
+    }
+
+    static void corner(ServerPlayer p, ServerLevel level, BlockPos pos) {
+        BuildSession s = ReinforcementLogic.session(p);
+        if (s.selectionLevel != null && s.selectionLevel != level.dimension()) {
+            s.selection.clear();
+            s.cornerA = s.cornerB = null;
+            s.nextIsA = true;
+        }
+        s.selectionLevel = level.dimension();
+        BlockPos b = pos.immutable();
+        level.sendParticles(ParticleTypes.HAPPY_VILLAGER, b.getX() + 0.5, b.getY() + 1.1, b.getZ() + 0.5, 8, 0.3, 0.1, 0.3, 0);
+        if (s.nextIsA) {
+            s.cornerA = b;
+            s.cornerB = null;
+            s.nextIsA = false;
+            Msg.actionBar(p, Msg.ok("Corner 1 set. Now left-click the opposite corner."));
+            return;
+        }
+        int[] d = dims(s.cornerA, b);
+        int big = 0;
+        for (int v : d) if (v >= 3) big++;
+        if (big < 2) {
+            Msg.actionBar(p, Msg.error("The area must be at least 3x3 (" + d[0] + "x" + d[1] + "x" + d[2] + "). Pick another corner."));
+            return;
+        }
+        s.cornerB = b;
+        s.nextIsA = true;
+        int n = selectBox(p, level, s);
+        Msg.actionBar(p, Msg.ok("Area " + d[0] + "x" + d[1] + "x" + d[2] + ": " + n + " blocks selected" + materialNote(p, s) + ". /bc or /ba <group>"));
+    }
+
+    private static int[] dims(BlockPos a, BlockPos b) {
+        return new int[] {Math.abs(a.getX() - b.getX()) + 1, Math.abs(a.getY() - b.getY()) + 1, Math.abs(a.getZ() - b.getZ()) + 1};
+    }
+
+    /** Replaces the selection with every reinforceable block in the corner box. */
+    private static int selectBox(ServerPlayer p, ServerLevel level, BuildSession s) {
+        s.selection.clear();
+        int max = Reinforcements.config().handModeMaxSelection;
+        BlockPos lo = new BlockPos(Math.min(s.cornerA.getX(), s.cornerB.getX()), Math.min(s.cornerA.getY(), s.cornerB.getY()), Math.min(s.cornerA.getZ(), s.cornerB.getZ()));
+        BlockPos hi = new BlockPos(Math.max(s.cornerA.getX(), s.cornerB.getX()), Math.max(s.cornerA.getY(), s.cornerB.getY()), Math.max(s.cornerA.getZ(), s.cornerB.getZ()));
+        for (BlockPos b : BlockPos.betweenClosed(lo, hi)) {
+            if (s.selection.size() >= max) break;
+            var state = level.getBlockState(b);
+            if (state.isAir() || !Reinforcements.canReinforce(state)) continue;
+            s.selection.add(Reinforcements.canonical(level, b, state).immutable());
+        }
+        return s.selection.size();
+    }
+
+    /** /build area up|down [blocks]: stretches the corner box up or down and reselects it. */
+    private static int expandArea(CommandContext<CommandSourceStack> c, String dir, int blocks) throws CommandSyntaxException {
+        ServerPlayer p = player(c);
+        BuildSession s = ReinforcementLogic.session(p);
+        if (s.cornerA == null || s.cornerB == null) {
+            p.sendSystemMessage(Msg.error("Select an area first: /build area, then left-click two corners with an empty hand."));
+            return 0;
+        }
+        if (s.selectionLevel != p.level().dimension()) {
+            p.sendSystemMessage(Msg.error("Your area is in another dimension."));
+            return 0;
+        }
+        boolean up = dir.equals("up");
+        if (up == (s.cornerA.getY() >= s.cornerB.getY())) s.cornerA = s.cornerA.above(up ? blocks : -blocks);
+        else s.cornerB = s.cornerB.above(up ? blocks : -blocks);
+        int n = selectBox(p, p.level(), s);
+        int[] d = dims(s.cornerA, s.cornerB);
+        int max = Reinforcements.config().handModeMaxSelection;
+        p.sendSystemMessage(Msg.ok("Area stretched " + blocks + " " + dir + " to " + d[0] + "x" + d[1] + "x" + d[2] + ": " + n + " blocks selected" + materialNote(p, s) + "."
+            + (n >= max ? " (limit of " + max + " reached)" : "")));
+        return Math.max(1, n);
     }
 
     private static int toggleBypass(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
@@ -267,6 +319,9 @@ public final class BuildCommands {
                 + " Holding a material: left-click an unreinforced block to reinforce it with one. /bh again turns it off."));
         } else {
             s.handMode = false;
+            s.cornerMode = false;
+            s.cornerA = s.cornerB = null;
+            s.nextIsA = true;
             s.selection.clear();
             p.sendSystemMessage(Msg.info("Hand mode off, selection cleared."));
         }
@@ -275,7 +330,10 @@ public final class BuildCommands {
 
     private static int clearHand(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
         ServerPlayer p = player(c);
-        ReinforcementLogic.session(p).selection.clear();
+        BuildSession bs = ReinforcementLogic.session(p);
+        bs.selection.clear();
+        bs.cornerA = bs.cornerB = null;
+        bs.nextIsA = true;
         p.sendSystemMessage(Msg.info("Selection cleared."));
         return 1;
     }

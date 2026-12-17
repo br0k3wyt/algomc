@@ -174,11 +174,17 @@ public final class SelfTest implements ModInitializer {
             level.setBlockAndUpdate(pad.offset(dx, -dy, dz), Blocks.STONE.defaultBlockState());
         a.teleportTo(level, pad.getX() + 0.5, pad.getY() + 1, pad.getZ() + 0.5, java.util.Set.of(), 0, 0, true);
         sess.selection.clear();
+        a.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "build area");
+        att.interact(a, level, InteractionHand.MAIN_HAND, pad.offset(-1, 0, -1), Direction.UP);
+        att.interact(a, level, InteractionHand.MAIN_HAND, pad.offset(1, 0, 0), Direction.UP);
+        boolean tooSmall = sess.selection.isEmpty();
+        att.interact(a, level, InteractionHand.MAIN_HAND, pad.offset(1, 0, 1), Direction.UP);
+        check("/build area: two corners select the box, 3x3 minimum", tooSmall && sess.selection.size() == 9, "small=" + tooSmall + " selected=" + sess.selection.size());
         server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "build area down 2");
-        check("/build area down 2 selects 3x3 x 2 layers under you", sess.selection.size() == 18 && sess.selection.contains(pad), "selected=" + sess.selection.size());
-        sess.selection.clear();
-        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "build area down 1 5");
-        check("/build area down 1 5 selects 5x5", sess.selection.size() == 25, "selected=" + sess.selection.size());
+        check("/build area down 2 stretches the box", sess.selection.size() == 27, "selected=" + sess.selection.size());
+        server.getCommands().performPrefixedCommand(a.createCommandSourceStack(), "build area");
+        a.getInventory().add(new ItemStack(Items.STONE, 64));
         sess.selection.clear();
         sess.handMode = false;
         sess.groupId = -1;
@@ -347,11 +353,21 @@ public final class SelfTest implements ModInitializer {
         level.addFreshEntity(hs);
         double hsBps = hs.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).getBaseValue() * net.algomc.worldrules.logic.HorseSpeed.BPS_PER_ATTRIBUTE;
         check("natural horses keep vanilla speeds", hsBps >= 4.7 && hsBps <= 14.3, "bps=" + hsBps);
-        double sum = 0;
         var rng = net.minecraft.util.RandomSource.create(7);
-        for (int i = 0; i < 2000; i++) sum += net.minecraft.world.entity.animal.equine.AbstractHorse.createOffspringAttribute(0.2, 0.2, 0.1125, 0.3375, rng);
-        check("foals keep the best of 3 inheritance rolls", sum / 2000 > 0.205, "mean=" + (sum / 2000));
+        java.util.Set<Long> outcomes = new java.util.TreeSet<>();
+        for (int i = 0; i < 200; i++) outcomes.add(Math.round(net.minecraft.world.entity.animal.equine.AbstractHorse.createOffspringAttribute(0.2, 0.2, 0.1125, 0.3375, rng) * 1e6));
+        check("foal stat = (parent + parent + low/mid/top) / 3", outcomes.equals(new java.util.TreeSet<>(java.util.List.of(
+            Math.round((0.4 + 0.1125) / 3 * 1e6), Math.round((0.4 + 0.225) / 3 * 1e6), Math.round((0.4 + 0.3375) / 3 * 1e6)))), "outcomes=" + outcomes);
+        double stride = net.algomc.worldrules.fabric.Horses.strideOf(hs);
+        check("horses have a hidden stride stat up to 20%", stride >= 0 && stride <= 0.2, "stride=" + stride);
+        hs.setTamed(true);
+        a.startRiding(hs, true, false);
+        boolean firstCane = net.algomc.worldrules.fabric.Horses.useSugarCane(a, hs, level);
+        boolean secondCane = net.algomc.worldrules.fabric.Horses.useSugarCane(a, hs, level);
+        check("sugar cane gives the horse Speed, with a 2 s cooldown", firstCane && !secondCane && hs.hasEffect(MobEffects.SPEED), "first=" + firstCane + " second=" + secondCane);
+        a.stopRiding();
         hs.discard();
+        check("elytra durability 92", new ItemStack(Items.ELYTRA).getMaxDamage() == 92, "max=" + new ItemStack(Items.ELYTRA).getMaxDamage());
         FakePlayer d = new FakePlayer(level, new GameProfile(UUID.fromString("00000000-0000-0000-0000-0000000000d4"), "Dave")) {
             @Override
             public boolean isInvulnerableTo(ServerLevel l, net.minecraft.world.damagesource.DamageSource src) { return false; }
@@ -397,6 +413,21 @@ public final class SelfTest implements ModInitializer {
             check("cart on copper rails beats vanilla speed", top[0] > 12 && top[0] <= 30.01, "top b/s=" + top[0] + " moved=" + moved + ", alive=" + cart.isAlive() + " ticks=" + cart.tickCount + " v=" + cart.getDeltaMovement() + " rails=" + cart.isOnRails() + " pos=" + cart.position() + " start=" + railStart);
             cart.discard();
         };
+        BlockPos wr = base.south(60).above(20);
+        level.setBlockAndUpdate(wr.below(2), blk.apply("minecraft:copper_block").defaultBlockState());
+        level.setBlockAndUpdate(wr.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(wr, Blocks.RAIL.defaultBlockState());
+        check("copper two blocks under the rail counts", wr.below(2).equals(net.algomc.worldrules.fabric.RailSpeed.copperUnder(level, wr)), "found=" + net.algomc.worldrules.fabric.RailSpeed.copperUnder(level, wr));
+        var wcfg = net.algomc.worldrules.fabric.WorldRulesMod.cfg();
+        double oldWear = wcfg.railCopperWearChance;
+        wcfg.railCopperWearChance = 1.0;
+        net.algomc.worldrules.fabric.RailSpeed.wear(level, wr);
+        String worn1 = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(wr.below(2)).getBlock()).getPath();
+        level.setBlockAndUpdate(wr.below(2), blk.apply("minecraft:waxed_weathered_cut_copper").defaultBlockState());
+        net.algomc.worldrules.fabric.RailSpeed.wear(level, wr);
+        String worn2 = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(wr.below(2)).getBlock()).getPath();
+        wcfg.railCopperWearChance = oldWear;
+        check("carts wear copper one stage, waxed too", worn1.equals("exposed_copper") && worn2.equals("waxed_oxidized_cut_copper"), worn1 + " / " + worn2);
         check("minecart_improvements experiment on (new world)", net.minecraft.world.entity.vehicle.minecart.AbstractMinecart.useExperimentalMovement(level), "off");
         check("wind and fire charges stack 16", new ItemStack(Items.WIND_CHARGE).getMaxStackSize() == 16 && new ItemStack(Items.FIRE_CHARGE).getMaxStackSize() == 16,
             "wind=" + new ItemStack(Items.WIND_CHARGE).getMaxStackSize());

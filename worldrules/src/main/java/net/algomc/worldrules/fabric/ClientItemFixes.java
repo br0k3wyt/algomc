@@ -27,6 +27,7 @@ final class ClientItemFixes {
         PolymerItemUtils.syncDefaultComponent(Items.END_CRYSTAL, DataComponents.MAX_STACK_SIZE);
         PolymerItemUtils.syncDefaultComponent(Items.RESPAWN_ANCHOR, DataComponents.MAX_STACK_SIZE);
         PolymerItemUtils.syncDefaultComponent(Items.WIND_CHARGE, DataComponents.MAX_STACK_SIZE);
+        PolymerItemUtils.syncDefaultComponent(Items.ELYTRA, DataComponents.MAX_DAMAGE);
         PolymerItemUtils.syncDefaultComponent(Items.FIRE_CHARGE, DataComponents.MAX_STACK_SIZE);
         PolymerItemUtils.syncDefaultComponent(Items.ENDER_PEARL, DataComponents.USE_COOLDOWN);
         // Potions with changed effects get their tooltip rewritten.
